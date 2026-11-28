@@ -662,7 +662,7 @@ const MSG={accent:'Majdnem! Figyelj az ékezetekre. 🧐',artmiss:'Majdnem! Ne f
 function fbHTML(r,user,w){const t=r.res==='ok'?pick(OKMSG):MSG[r.reason]||MSG.bad;let diff='';
   if(r.res!=='ok'&&r.reason!=='hinted'){const d=diffHTML(ansNorm(user),r.best);diff=`<div class="mt" style="text-align:left"><div class="small muted">A te válaszod:</div><div class="diff">${d.a||'<span class="muted">(üres)</span>'}</div><div class="small muted">Helyesen:</div><div class="diff">${d.b}</div></div>`}
   return`<div class="fb ${r.res}"><h3>${t}</h3><div class="row" style="justify-content:center"><b style="font-size:22px">${esc(w.fr)}</b><button class="speak sm" data-act="say">🔊</button></div><div class="muted">${esc(w.hu)}${w.note?' · '+esc(w.note):''}</div>${diff}<button class="btn block mt" data-act="next" id="nextBtn">Tovább ⏎</button></div>`}
-ACT.say=()=>say(speakText(cur().w.fr));
+ACT.say=()=>{say(speakText(cur().w.fr));const el=$('#ans');if(el&&!el.readOnly)el.focus()};
 ACT.slow=()=>say(speakText(cur().w.fr),true);
 ACT.sayw=a=>say(a.dataset.t);
 
@@ -699,7 +699,7 @@ function rWrite(){const it=cur();it.hints=it.hints||0;const w=it.w;
   app.innerHTML=`${qHead()}<div class="card center"><p class="muted small">Írd le franciául!</p><div class="prompt"><div class="big">${esc(w.hu)}</div>${w.note?`<div class="note">${esc(w.note)}</div>`:''}</div>
   <div id="hint" class="hintline"></div>
   <input id="ans" class="t answer mt" ${INP} placeholder="Írd ide…">${accentBar()}
-  <div class="row" id="btns" style="justify-content:center"><button class="btn light" data-act="hintw">💡 Súgás</button><button class="btn light" data-act="dontknow">🤷 Nem tudom</button><button class="btn" data-act="check">Ellenőrzés</button></div><div id="fb"></div></div>`;focusAns()}
+  <div class="row" id="btns" style="justify-content:center"><button class="btn light" data-act="say">🔊 Meghallgatom</button><button class="btn light" data-act="hintw">💡 Súgás</button><button class="btn light" data-act="dontknow">🤷 Nem tudom</button><button class="btn" data-act="check">Ellenőrzés</button></div><div id="fb"></div></div>`;focusAns()}
 ACT.hintw=()=>{const it=cur();if(SES.answered)return;const t=ansNorm(speakText(it.w.fr));it.hints=Math.min(t.length,it.hints+1);$('#hint').textContent=t.slice(0,it.hints)+t.slice(it.hints).replace(/[^ '-]/g,'•');focusAns()};
 function finishCheck(val,r){const it=cur();let res=r.res;if(SES.mode==='iras'&&it.hints>0&&res==='ok'){res='near';r={...r,res:'near',reason:'hinted'}}
   answer(res);const inp=$('#ans');inp.readOnly=true;inp.classList.add(res);$('#btns').classList.add('hide');$('#fb').innerHTML=fbHTML(r,val,it.w);
@@ -730,8 +730,8 @@ ACT.startc=()=>{const ts=S.settings.tenses;if(!ts.length){toast('Válassz legal�
   const items=[];for(const v of verbs){const c=conjugate(v.src);for(const t of TENSES.map(x=>x[0]).filter(x=>ts.includes(x)))if(hasForms(c,t))items.push({k:'c|'+v.fr+'|'+t,v,tense:t})}
   const sel=pickItems(items,S.settings.csize||8,S.settings.src);if(!sel.length){toast(items.length?'Még nincsenek nehéz igék – előbb gyakorolj egy kicsit!':'Ezekben az igeidőkben nincs gyakorolható alak.');return}startSession('ragozas',sel)};
 function rConj(){const it=cur();it.c=it.c||conjugate(it.v.src);const c=it.c,T=TN[it.tense],forms=c[it.tense];
-  const rows=forms.map((f,k)=>f?`<tr data-k="${k}"><td class="p">${esc(subjT(it.tense,k,f[0],c.impers))}</td><td><input class="t ci" ${INP}><div class="corr"></div></td><td style="width:1%"><button class="speak sm hide" data-act="sayk" data-k="${k}">🔊</button></td></tr>`:'').join('');
-  app.innerHTML=`${qHead()}<div class="card"><div class="row" style="justify-content:flex-end">${voiceSel()}</div><div class="center"><div class="prompt" style="padding:4px 0 10px"><div class="big">${esc(c.display)}</div><div class="note">${esc(it.v.hu)}</div></div><span class="pill">${T[1]}</span> <span class="pill a">${T[2]}</span> <span class="pill g">${esc(c.group)}</span></div>
+  const rows=forms.map((f,k)=>f?`<tr data-k="${k}"><td class="p">${esc(subjT(it.tense,k,f[0],c.impers))}</td><td><input class="t ci" ${INP}><div class="corr"></div></td><td style="width:1%"><button class="speak sm" data-act="sayk" data-k="${k}" aria-label="Meghallgatom">🔊</button></td></tr>`:'').join('');
+  app.innerHTML=`${qHead()}<div class="card"><div class="row" style="justify-content:flex-end">${voiceSel()}</div><div class="center"><div class="prompt" style="padding:4px 0 10px"><div class="row" style="justify-content:center;gap:10px"><div class="big">${esc(c.display)}</div><button class="speak sm" data-act="sayw" data-t="${esc(c.display)}" aria-label="Meghallgatom">🔊</button></div><div class="note">${esc(it.v.hu)}</div></div><span class="pill">${T[1]}</span> <span class="pill a">${T[2]}</span> <span class="pill g">${esc(c.group)}</span></div>
   <details class="tip"><summary>💡 Szabály${S.settings.mnemo?' és memóriakapocs':''}</summary><div class="mt">${TIPS[it.tense]}</div>${mnemoBox('t:'+it.tense,T[1])}${mnemoBox('v:'+c.inf,c.inf)}</details>
   <table class="conj mt">${rows}</table>${accentBar()}<button class="btn block" id="checkc" data-act="checkc">Ellenőrzés</button><div id="fb"></div></div>`;
   focusAns()}
@@ -741,13 +741,13 @@ function checkForm(user,alts){const u=ansNorm(user);if(!u)return'bad';const keys
   if(cands.some(x=>keys.includes(x)))return'ok';if(cands.some(x=>keys.some(k=>deacc(k)===deacc(x))))return'near';return'bad'}
 ACT.checkc=()=>{const it=cur();if(SES.answered){next();return}const forms=it.c[it.tense];let worst='ok';
   $$('table.conj tr[data-k]').forEach(tr=>{const k=+tr.dataset.k,inp=tr.querySelector('input');const r=checkForm(inp.value,forms[k]);tr.className=r;inp.readOnly=true;
-    if(r!=='ok')tr.querySelector('.corr').textContent='✔ '+forms[k][0];tr.querySelector('.speak').classList.remove('hide');
+    if(r!=='ok')tr.querySelector('.corr').textContent='✔ '+forms[k][0];
     if(r==='bad')worst='bad';else if(r==='near'&&worst==='ok')worst='near'});
   answer(worst);$('#checkc').classList.add('hide');
   $('#fb').innerHTML=`<div class="fb ${worst}"><h3>${worst==='ok'?pick(OKMSG):worst==='near'?'Majdnem! Figyelj az ékezetekre. 🧐':'Nézd meg a javításokat, és mondd ki hangosan!'}</h3>
    <div class="row" style="justify-content:center"><button class="btn sm light" data-act="playdrill">▶ Mind felolvasása</button><button class="btn sm light" data-act="drilltbl">📖 Teljes táblázat</button></div>
    <button class="btn block mt" data-act="next" id="nextBtn">Tovább ⏎</button></div><div id="drilltbl"></div>`;setTimeout(()=>$('#nextBtn').focus(),30)};
-ACT.sayk=a=>{const it=cur(),k=+a.dataset.k;say(speakT(it.tense,k,it.c[it.tense][k][0],it.c.impers))};
+ACT.sayk=a=>{const it=cur(),k=+a.dataset.k;say(speakT(it.tense,k,it.c[it.tense][k][0],it.c.impers));const inp=a.closest('tr').querySelector('input');if(inp&&!inp.readOnly)inp.focus()};
 ACT.playdrill=()=>{const it=cur(),c=it.c,rows=$$('table.conj tr[data-k]');const ks=rows.map(tr=>+tr.dataset.k);
   sayAll(ks.map(k=>speakT(it.tense,k,c[it.tense][k][0],c.impers)),i=>rows.forEach((tr,j)=>tr.classList.toggle('playing',j===i)))};
 ACT.drilltbl=()=>{const it=cur(),el=$('#drilltbl');if(!el)return;if(el.innerHTML){el.innerHTML='';return}TBL.mood=TN[it.tense][3];el.innerHTML=conjTableHTML(it.c,it.v.hu)};
