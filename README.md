@@ -28,6 +28,22 @@ Logged-in users can invite up to **3** people from Settings → "💌 Meghívók
 
 The file was built by hand from the class notes and dictionaries in `initial-dictionary-data/` (that folder is not committed). Lesson names and IDs come from the `lecke` text, so renaming a lesson turns it back on for anyone who had switched it off.
 
+## Conjugation tables, voices, memory hooks
+
+- **Ragozás → Ragozó szótár** shows a verb in 12 tenses, grouped by mood: Indicatif (présent, passé composé, imparfait, plus-que-parfait, passé simple, futur proche, futur simple, futur antérieur), Conditionnel (présent, passé), Subjonctif présent, and Impératif. Tap a row to hear it, or press **▶ Mind** to hear the whole tense in order. The drill can practise every tense too.
+- The conjugation engine lives between the `/*ENGINE*/` markers in `public/index.html`. `scripts/conj-test.js` (part of `make test`) runs it in Node and checks known forms.
+- **Voices**: by default the browser's own voices are used. Settings lets you filter by accent (France / Canada / Belgium / Switzerland) and by female or male voice. The gender is guessed from the voice name. Which voices exist depends on the device: Edge and iPhone have many, desktop Chrome often only one. The chosen accent and gender are saved, so another device picks something similar. A quick voice switcher sits next to every conjugation table and in the drill.
+- **Memory hooks** (Settings → 🧠 Memóriakapcsok, off by default): built-in Hungarian hooks for each tense and for the common irregular verbs. Each user can rewrite any of them (✏️). Their own versions are saved with their progress.
+
+### Server voices (optional)
+
+The server can proxy the Piper TTS service ([airobotika/tts](https://github.com/airobotika/tts), `https://tts.airobotika.com`), which sounds the same on every device. A user gets it either with their own token (Settings → 🖥️ Szerver hangok, or `make tts NAME=anna TOKEN=…`) or, when the admin switches it on, with the shared token in the `TTS_TOKEN` env var (`make tts NAME=anna ON=1`, `ON=0` to turn it off again, `CLEAR=1` to remove a user's own token).
+
+- Env: `TTS_URL` (default `https://tts.airobotika.com`) and `TTS_TOKEN` (optional, shared).
+- Tokens are stored in the account file only. They never reach the browser and aren't part of the saved state or the backups.
+- `GET /api/tts?text=&voice=&rate=` returns WAV audio that the browser caches for 30 days, with a limit of 600 requests per user per 10 minutes. `make users` shows who has TTS access.
+- Only French voices are offered. Canadian French exists only as a browser voice (Piper has none).
+
 ## Admin commands
 
 ```
@@ -41,6 +57,7 @@ make passwd NAME=anna [PASS=...]       reset password (random if omitted); logs 
 make logout NAME=anna                  log out on all devices
 make delete-user NAME=anna [PURGE=1]   delete account (data kept unless PURGE=1)
 make import-legacy NAME=anna [FORCE=1] give the old single-user data to an account
+make tts NAME=anna ON=1|0             server voices with the shared TTS_TOKEN (TOKEN=… own token, CLEAR=1 removes it)
 ```
 
 Where the command runs:
@@ -98,6 +115,6 @@ Coolify may deploy twice per merge (the merge commit, then the release commit); 
 ```
 make run     # http://localhost:3000, data in ./data
 make dev     # same, restarts on changes
-make test    # end-to-end smoke test (throwaway data dir)
+make test    # conjugation engine test + end-to-end smoke test (throwaway data dir)
 make up / make down / make logs   # docker compose
 ```

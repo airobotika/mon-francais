@@ -46,9 +46,10 @@ const cmds = {
       const st = await store.readState(u.username).catch(() => null);
       let words = '-';
       try { if (st) words = JSON.parse(st.json).lists.reduce((n, l) => n + l.words.length, 0); } catch {}
-      rows.push({ username: u.username, created: fmt(u.createdAt), 'last save': fmt(st && st.savedAt), words, invite: u.invite || '-' });
+      const tts = u.tts && u.tts.token ? 'own token' : u.tts && u.tts.enabled ? 'shared' : '-';
+      rows.push({ username: u.username, created: fmt(u.createdAt), 'last save': fmt(st && st.savedAt), words, tts, invite: u.invite || '-' });
     }
-    table(rows, ['username', 'created', 'last save', 'words', 'invite']);
+    table(rows, ['username', 'created', 'last save', 'words', 'tts', 'invite']);
   },
 
   async 'create-user'(username, password) {
@@ -70,6 +71,18 @@ const cmds = {
     const purge = flag === '--purge';
     await store.deleteUser(username, { purge });
     console.log(purge ? 'User and all their data deleted.' : `User deleted. Their data is kept in ${store.userDir(store.normUser(username))}`);
+  },
+
+  // Server TTS access: on/off = shared TTS_TOKEN for this user, token <t> = their own token, clear = remove own token.
+  async tts(username, action = 'show', value) {
+    need(username, 'usage: tts <user> [on|off|token <token>|clear]');
+    const patch = { on: { enabled: true }, off: { enabled: false }, token: { token: value }, clear: { token: '' } }[action];
+    if (action === 'token') need(value, 'usage: tts <user> token <token>');
+    if (!patch && action !== 'show') need(false, 'usage: tts <user> [on|off|token <token>|clear]');
+    const rec = patch ? await store.setTts(username, patch) : await store.getUser(username);
+    need(rec, `No user "${username}".`);
+    const t = rec.tts || {};
+    console.log(`${rec.username}: server TTS ${t.token ? 'with their own token' : t.enabled ? `with the shared token${process.env.TTS_TOKEN ? '' : ' (TTS_TOKEN is not set in this environment!)'}` : 'off'}`);
   },
 
   async logout(username) {
@@ -108,6 +121,7 @@ const cmds = {
   create-user <user> [password]  create a user directly (random password if omitted)
   passwd <user> [password]       reset password (random if omitted)
   logout <user>                  log a user out everywhere
+  tts <user> [on|off|token <t>|clear]  server TTS: on/off = shared TTS_TOKEN, token = their own
   delete-user <user> [--purge]   delete account (--purge also deletes their data)
   import-legacy <user> [--force] move single-user data (data/state.json) to a user`);
   },

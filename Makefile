@@ -9,7 +9,7 @@
 
 .DEFAULT_GOAL := help
 .PHONY: help run dev build up down logs shell test \
-        invite invites revoke-invite users create-user passwd logout delete-user import-legacy
+        invite invites revoke-invite users create-user passwd logout delete-user import-legacy tts
 
 SERVICE ?= app
 DAYS    ?= 14
@@ -51,7 +51,8 @@ logs: ## Follow docker compose logs
 shell: ## Open a shell in the compose container
 	docker compose exec $(SERVICE) sh
 
-test: ## Run the smoke test against a throwaway data dir
+test: ## Run the conjugation engine test and the smoke test (throwaway data dir)
+	node scripts/conj-test.js
 	sh scripts/smoke-test.sh
 
 # ---------- admin ----------
@@ -78,6 +79,9 @@ logout: ## Log a user out on all devices  NAME=...
 
 delete-user: ## Delete a user (keeps data)  NAME=... [PURGE=1 deletes data too]
 	@$(CLI) delete-user "$(NAME)" $(if $(PURGE),--purge)
+
+tts: ## Server TTS for a user  NAME=... ON=1|0 (shared TTS_TOKEN) or TOKEN=... (own) or CLEAR=1
+	@$(CLI) tts "$(NAME)" $(if $(TOKEN),token "$(TOKEN)",$(if $(CLEAR),clear,$(if $(filter 0,$(ON)),off,$(if $(ON),on,show))))
 
 import-legacy: ## Give old single-user data to a user NAME=... [FORCE=1]
 	@$(CLI) import-legacy "$(NAME)" $(if $(FORCE),--force)
