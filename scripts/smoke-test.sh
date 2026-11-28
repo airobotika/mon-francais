@@ -4,8 +4,18 @@ set -eu
 cd "$(dirname "$0")/.."
 export DATA_DIR="$(mktemp -d)" PORT="${PORT:-3997}"
 B="http://127.0.0.1:$PORT"; J='Content-Type: application/json'
-node server.js >/dev/null & PID=$!
-trap 'kill $PID 2>/dev/null; rm -rf "$DATA_DIR"' EXIT
+# Stub TTS service: accepts the tokens "shared1" and "own1", returns a fake WAV.
+TTS_PORT=$((PORT + 1))
+node -e '
+require("http").createServer((q, s) => {
+  const ok = /^Bearer (shared1|own1)$/.test(q.headers.authorization || "");
+  if (!ok) { s.writeHead(401); return s.end("{}"); }
+  if (q.url === "/voices") { s.writeHead(200, {"Content-Type": "application/json"}); return s.end(JSON.stringify({voices: ["fr_FR-siwis-medium.onnx"], details: [{id: "fr_FR-siwis-medium", lang: "fr_FR", gender: "f", label: "Siwis"}, {id: "hu_HU-anna-medium", lang: "hu_HU", gender: "f", label: "Anna"}]})); }
+  if (q.url === "/synthesize" && q.method === "POST") { s.writeHead(200, {"Content-Type": "audio/wav"}); return s.end("RIFFfakewav"); }
+  s.writeHead(404); s.end();
+}).listen(+process.argv[1]);' "$TTS_PORT" & TPID=$!
+TTS_URL="http://127.0.0.1:$TTS_PORT" TTS_TOKEN=shared1 node server.js >/dev/null & PID=$!
+trap 'kill $PID $TPID 2>/dev/null; rm -rf "$DATA_DIR"' EXIT
 sleep 1
 fail() { echo "FAIL: $*"; exit 1; }
 check() { [ "$1" = "$2" ] || fail "$3 (got $1, want $2)"; echo "ok  $3"; }
@@ -44,6 +54,21 @@ check "$(code -b "$DATA_DIR/cb" -X POST -H "$J" -d "{\"code\":\"$UI2\"}" "$B/api
 check "$(code -b "$DATA_DIR/cb" -X POST -H "$J" -d '{"note":"friend 5"}' "$B/api/invites")" 200 "revoking frees a slot"
 check "$(code -b "$DATA_DIR/cb" -X POST -H "$J" -d '{"note":"friend 6"}' "$B/api/invites")" 403 "limit holds (1 used + 2 open)"
 check "$(code -b "$DATA_DIR/cc" -X POST -H "$J" -d '{}' "$B/api/invites")" 200 "invited users can invite too"
+
+check "$(code "$B/api/tts/status")" 401 "tts status requires login"
+curl -s -b "$DATA_DIR/ca" "$B/api/tts/status" | grep -q '"available":false' || fail "tts off by default"; echo "ok  server tts is off by default"
+check "$(code -b "$DATA_DIR/ca" "$B/api/tts?text=bonjour")" 403 "tts refused without access"
+TTS_TOKEN=shared1 node cli.js tts bela on >/dev/null
+curl -s -b "$DATA_DIR/cb" "$B/api/tts/status" | grep -q '"available":true.*"id":"fr_FR-siwis-medium","lang":"fr-FR","gender":"f"' || fail "tts status for enabled user"; echo "ok  admin can enable shared tts (French voices only)"
+curl -s -b "$DATA_DIR/cb" "$B/api/tts/status" | grep -q 'hu_HU' && fail "non-French voices hidden"
+check "$(curl -s -b "$DATA_DIR/cb" -o /dev/null -w '%{content_type}' "$B/api/tts?text=bonjour&voice=fr_FR-siwis-medium")" "audio/wav" "tts audio is proxied"
+check "$(code -b "$DATA_DIR/ca" -X POST -H "$J" -d '{"token":"wrong"}' "$B/api/tts/token")" 400 "invalid own tts token rejected"
+check "$(code -b "$DATA_DIR/ca" -X POST -H "$J" -d '{"token":"own1"}' "$B/api/tts/token")" 200 "user saves own tts token"
+curl -s -b "$DATA_DIR/ca" "$B/api/tts/status" | grep -q '"available":true,"own":true' || fail "own token works"; echo "ok  own tts token works"
+curl -s -b "$DATA_DIR/ca" "$B/api/state" | grep -q 'own1' && fail "token leaked into state"; echo "ok  tts token is not in the user's state"
+node cli.js users | grep -q '^anna .*own token' || fail "cli shows tts"; echo "ok  cli users shows tts access"
+check "$(code -b "$DATA_DIR/ca" -X POST -H "$J" -d '{"token":""}' "$B/api/tts/token")" 200 "user removes own tts token"
+check "$(code -b "$DATA_DIR/ca" "$B/api/tts?text=bonjour")" 403 "tts refused after removing token"
 
 check "$(code -X POST -H "$J" -d '{"username":"anna","password":"wrong"}' "$B/api/login")" 401 "wrong password rejected"
 check "$(code -c "$DATA_DIR/ca2" -X POST -H "$J" -d '{"username":"ANNA","password":"secret1"}' "$B/api/login")" 200 "login (case-insensitive username)"

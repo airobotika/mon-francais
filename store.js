@@ -3,7 +3,7 @@
 // One file per record, so the CLI and the running server never clobber each other.
 //
 // DATA_DIR/
-//   accounts/<username>.json        { username, hash, createdAt, invite }
+//   accounts/<username>.json        { username, hash, createdAt, invite, tts? }  (tts: { enabled, token } – server TTS access, never sent to the browser)
 //   invites/<CODE>.json             { code, note, createdAt, expiresAt, usedBy, usedAt, createdBy }  (createdBy: null = admin CLI)
 //   sessions/<sha256(token)>.json   { username, createdAt, expiresAt }
 //   users/<username>/state.json     { json, updatedAt, savedAt }
@@ -97,6 +97,16 @@ async function deleteUser(username, { purge = false } = {}) {
   if (purge) await fsp.rm(path.join(DIRS.users, u), { recursive: true, force: true });
 }
 const listUsers = () => listJson(DIRS.accounts);
+// Server TTS access: { enabled } turns on the shared TTS_TOKEN for this user, { token } is their own token ('' / null removes it).
+async function setTts(username, patch) {
+  const rec = await getUser(username);
+  if (!rec) throw new Error('no such user');
+  const t = { ...(rec.tts || {}), ...patch };
+  for (const k of Object.keys(t)) if (t[k] === '' || t[k] == null || t[k] === false) delete t[k];
+  if (Object.keys(t).length) rec.tts = t; else delete rec.tts;
+  await writeJson(accountFile(rec.username), rec);
+  return rec;
+}
 
 /* ---------- invites ---------- */
 const INVITE_RE = /^[A-Z0-9]{6,32}$/;
@@ -204,7 +214,7 @@ const pendingWrites = () => Promise.allSettled([...queues.values()]);
 
 module.exports = {
   DATA_DIR, DIRS, MIN_PASSWORD, normUser, validUsername, verifyPassword, randomPassword,
-  getUser, createUser, setPassword, deleteUser, listUsers,
+  getUser, createUser, setPassword, deleteUser, listUsers, setTts,
   normInvite, createInvite, getInvite, inviteUsable, markInviteUsed, revokeInvite, listInvites,
   USER_INVITE_LIMIT, countsTowardLimit, listUserInvites, createUserInvite, revokeUserInvite,
   createSession, getSession, deleteSession, deleteUserSessions,

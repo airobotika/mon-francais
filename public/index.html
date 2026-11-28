@@ -98,6 +98,16 @@ table.conj tr.near input{border-color:var(--amber);background:var(--amber-soft)}
 table.conj tr.say{cursor:pointer}
 table.conj tr.say:hover td{background:#f3eee4}
 .corr{font-size:15px;color:var(--green);font-weight:800;margin-top:2px}
+table.conj tr.playing td{background:var(--blue-soft)}
+.pill.say{cursor:pointer}
+.chip.off{opacity:.4;cursor:default}
+.vsel{display:inline-flex;align-items:center;gap:6px;max-width:100%}
+.vsel select{width:auto;max-width:min(260px,70vw);padding:6px 8px;font-size:14px}
+.mnemo{background:#f3f0ff;border-radius:12px;padding:10px 12px;margin-top:10px;font-size:14.5px}
+.mnemo.empty{background:none;padding:0}
+.mnemo .mtext{margin-top:4px}
+.mnemo textarea{font-size:15px}
+.ctbl .tbox .mnemo{background:#efeafc}
 .pill{display:inline-block;border-radius:99px;padding:3px 10px;font-size:13px;font-weight:800;background:var(--blue-soft);color:var(--blue);margin:2px 0}
 .pill.r{background:var(--red-soft);color:var(--red)}
 .pill.g{background:var(--green-soft);color:var(--green)}
@@ -189,70 +199,70 @@ function diffHTML(user,correct){const a=[...user],b=[...correct],n=a.length,m=b.
 /* ---------- igeragozó ---------- */
 const VOWEL=/^[aeiouyhâàäéèêëîïôöûùüœæ]/;
 const IRR=[
- {s:'être',only:['être'],p:'suis es est sommes êtes sont',pp:'été',f:'ser',imp:'ét'},
- {s:'avoir',only:['avoir'],p:'ai as a avons avez ont',pp:'eu',f:'aur'},
- {s:'aller',only:['aller'],p:'vais vas va allons allez vont',pp:'allé',f:'ir'},
- {s:'faire',p:'fais fais fait faisons faites font',pp:'fait',f:'fer'},
- {s:'dire',only:['dire','redire'],p:'dis dis dit disons dites disent',pp:'dit',f:'dir'},
- {s:'pouvoir',only:['pouvoir'],p:'peux peux peut pouvons pouvez peuvent',pp:'pu',f:'pourr'},
- {s:'vouloir',only:['vouloir'],p:'veux veux veut voulons voulez veulent',pp:'voulu',f:'voudr'},
- {s:'devoir',only:['devoir'],p:'dois dois doit devons devez doivent',pp:'dû',f:'devr'},
- {s:'savoir',only:['savoir'],p:'sais sais sait savons savez savent',pp:'su',f:'saur'},
- {s:'valoir',p:'vaux vaux vaut valons valez valent',pp:'valu',f:'vaudr'},
- {s:'falloir',only:['falloir'],p:'- - faut - - -',pp:'fallu',f:'faudr',imp:'fall',impers:1},
- {s:'pleuvoir',only:['pleuvoir'],p:'- - pleut - - -',pp:'plu',f:'pleuvr',imp:'pleuv',impers:1},
- {s:'cevoir',p:'çois çois çoit cevons cevez çoivent',pp:'çu',f:'cevr'},
- {s:'prévoir',p:'prévois prévois prévoit prévoyons prévoyez prévoient',pp:'prévu',f:'prévoir'},
- {s:'voir',p:'vois vois voit voyons voyez voient',pp:'vu',f:'verr'},
- {s:'asseoir',p:'assieds assieds assied asseyons asseyez asseyent',pp:'assis',f:'assiér'},
- {s:'venir',p:'viens viens vient venons venez viennent',pp:'venu',f:'viendr'},
- {s:'tenir',p:'tiens tiens tient tenons tenez tiennent',pp:'tenu',f:'tiendr'},
- {s:'prendre',p:'prends prends prend prenons prenez prennent',pp:'pris',f:'prendr'},
- {s:'mettre',p:'mets mets met mettons mettez mettent',pp:'mis',f:'mettr'},
- {s:'battre',p:'bats bats bat battons battez battent',pp:'battu',f:'battr'},
- {s:'rompre',p:'romps romps rompt rompons rompez rompent',pp:'rompu',f:'rompr'},
- {s:'vaincre',p:'vaincs vaincs vainc vainquons vainquez vainquent',pp:'vaincu',f:'vaincr'},
- {s:'coudre',p:'couds couds coud cousons cousez cousent',pp:'cousu',f:'coudr'},
- {s:'partir',p:'pars pars part partons partez partent',pp:'parti',f:'partir'},
- {s:'sortir',p:'sors sors sort sortons sortez sortent',pp:'sorti',f:'sortir'},
- {s:'sentir',p:'sens sens sent sentons sentez sentent',pp:'senti',f:'sentir'},
- {s:'mentir',p:'mens mens ment mentons mentez mentent',pp:'menti',f:'mentir'},
- {s:'dormir',p:'dors dors dort dormons dormez dorment',pp:'dormi',f:'dormir'},
- {s:'servir',p:'sers sers sert servons servez servent',pp:'servi',f:'servir'},
- {s:'vrir',p:'vre vres vre vrons vrez vrent',pp:'vert',f:'vrir'},
- {s:'frir',p:'fre fres fre frons frez frent',pp:'fert',f:'frir'},
- {s:'cueillir',p:'cueille cueilles cueille cueillons cueillez cueillent',pp:'cueilli',f:'cueiller'},
- {s:'quérir',p:'quiers quiers quiert quérons quérez quièrent',pp:'quis',f:'querr'},
- {s:'bouillir',p:'bous bous bout bouillons bouillez bouillent',pp:'bouilli',f:'bouillir'},
- {s:'courir',p:'cours cours court courons courez courent',pp:'couru',f:'courr'},
- {s:'mourir',only:['mourir'],p:'meurs meurs meurt mourons mourez meurent',pp:'mort',f:'mourr'},
- {s:'fuir',p:'fuis fuis fuit fuyons fuyez fuient',pp:'fui',f:'fuir'},
- {s:'crire',p:'cris cris crit crivons crivez crivent',pp:'crit',f:'crir'},
- {s:'lire',p:'lis lis lit lisons lisez lisent',pp:'lu',f:'lir'},
- {s:'suffire',p:'suffis suffis suffit suffisons suffisez suffisent',pp:'suffi',f:'suffir'},
- {s:'rire',p:'ris ris rit rions riez rient',pp:'ri',f:'rir'},
- {s:'naître',only:['naître','renaître'],p:'nais nais naît naissons naissez naissent',pp:'né',f:'naîtr'},
- {s:'aître',p:'ais ais aît aissons aissez aissent',pp:'u',f:'aîtr'},
- {s:'aitre',p:'ais ais ait aissons aissez aissent',pp:'u',f:'aitr'},
- {s:'boire',p:'bois bois boit buvons buvez boivent',pp:'bu',f:'boir'},
- {s:'croire',p:'crois crois croit croyons croyez croient',pp:'cru',f:'croir'},
- {s:'vivre',p:'vis vis vit vivons vivez vivent',pp:'vécu',f:'vivr'},
- {s:'suivre',p:'suis suis suit suivons suivez suivent',pp:'suivi',f:'suivr'},
- {s:'nuire',p:'nuis nuis nuit nuisons nuisez nuisent',pp:'nui',f:'nuir'},
- {s:'uire',p:'uis uis uit uisons uisez uisent',pp:'uit',f:'uir'},
- {s:'aindre',p:'ains ains aint aignons aignez aignent',pp:'aint',f:'aindr'},
- {s:'eindre',p:'eins eins eint eignons eignez eignent',pp:'eint',f:'eindr'},
- {s:'oindre',p:'oins oins oint oignons oignez oignent',pp:'oint',f:'oindr'},
- {s:'plaire',p:'plais plais plaît plaisons plaisez plaisent',pp:'plu',f:'plair'},
- {s:'taire',p:'tais tais tait taisons taisez taisent',pp:'tu',f:'tair'},
- {s:'traire',p:'trais trais trait trayons trayez traient',pp:'trait',f:'trair'},
- {s:'clure',p:'clus clus clut cluons cluez cluent',pp:'clu',f:'clur'},
- {s:'soudre',p:'sous sous sout solvons solvez solvent',pp:'solu',f:'soudr'},
+ {s:'être',only:['être'],p:'suis es est sommes êtes sont',pp:'été',f:'ser',imp:'ét',ps:'fu',sj:'sois sois soit soyons soyez soient',ip:'sois soyons soyez',ppr:'étant'},
+ {s:'avoir',only:['avoir'],p:'ai as a avons avez ont',pp:'eu',f:'aur',ps:'eu',sj:'aie aies ait ayons ayez aient',ip:'aie ayons ayez',ppr:'ayant'},
+ {s:'aller',only:['aller'],p:'vais vas va allons allez vont',pp:'allé',f:'ir',sj:'aill all',ip:'va allons allez'},
+ {s:'faire',p:'fais fais fait faisons faites font',pp:'fait',f:'fer',ps:'fi',sj:'fass'},
+ {s:'dire',only:['dire','redire'],p:'dis dis dit disons dites disent',pp:'dit',f:'dir',ps:'di'},
+ {s:'pouvoir',only:['pouvoir'],p:'peux peux peut pouvons pouvez peuvent',pp:'pu',f:'pourr',ps:'pu',sj:'puiss',ip:'- - -'},
+ {s:'vouloir',only:['vouloir'],p:'veux veux veut voulons voulez veulent',pp:'voulu',f:'voudr',ps:'voulu',sj:'veuill voul',ip:'veuille veuillons veuillez'},
+ {s:'devoir',only:['devoir'],p:'dois dois doit devons devez doivent',pp:'dû',f:'devr',ps:'du'},
+ {s:'savoir',only:['savoir'],p:'sais sais sait savons savez savent',pp:'su',f:'saur',ps:'su',sj:'sach',ip:'sache sachons sachez',ppr:'sachant'},
+ {s:'valoir',p:'vaux vaux vaut valons valez valent',pp:'valu',f:'vaudr',ps:'valu',sj:'vaill val'},
+ {s:'falloir',only:['falloir'],p:'- - faut - - -',pp:'fallu',f:'faudr',imp:'fall',impers:1,ps:'fallu',sj:'- - faille - - -',ppr:'-'},
+ {s:'pleuvoir',only:['pleuvoir'],p:'- - pleut - - -',pp:'plu',f:'pleuvr',imp:'pleuv',impers:1,ps:'plu',sj:'- - pleuve - - -',ppr:'pleuvant'},
+ {s:'cevoir',p:'çois çois çoit cevons cevez çoivent',pp:'çu',f:'cevr',ps:'çu'},
+ {s:'prévoir',p:'prévois prévois prévoit prévoyons prévoyez prévoient',pp:'prévu',f:'prévoir',ps:'prévi'},
+ {s:'voir',p:'vois vois voit voyons voyez voient',pp:'vu',f:'verr',ps:'vi'},
+ {s:'asseoir',p:'assieds assieds assied asseyons asseyez asseyent',pp:'assis',f:'assiér',ps:'assi'},
+ {s:'venir',p:'viens viens vient venons venez viennent',pp:'venu',f:'viendr',ps:'vin'},
+ {s:'tenir',p:'tiens tiens tient tenons tenez tiennent',pp:'tenu',f:'tiendr',ps:'tin'},
+ {s:'prendre',p:'prends prends prend prenons prenez prennent',pp:'pris',f:'prendr',ps:'pri'},
+ {s:'mettre',p:'mets mets met mettons mettez mettent',pp:'mis',f:'mettr',ps:'mi'},
+ {s:'battre',p:'bats bats bat battons battez battent',pp:'battu',f:'battr',ps:'batti'},
+ {s:'rompre',p:'romps romps rompt rompons rompez rompent',pp:'rompu',f:'rompr',ps:'rompi'},
+ {s:'vaincre',p:'vaincs vaincs vainc vainquons vainquez vainquent',pp:'vaincu',f:'vaincr',ps:'vainqui'},
+ {s:'coudre',p:'couds couds coud cousons cousez cousent',pp:'cousu',f:'coudr',ps:'cousi'},
+ {s:'partir',p:'pars pars part partons partez partent',pp:'parti',f:'partir',ps:'parti'},
+ {s:'sortir',p:'sors sors sort sortons sortez sortent',pp:'sorti',f:'sortir',ps:'sorti'},
+ {s:'sentir',p:'sens sens sent sentons sentez sentent',pp:'senti',f:'sentir',ps:'senti'},
+ {s:'mentir',p:'mens mens ment mentons mentez mentent',pp:'menti',f:'mentir',ps:'menti'},
+ {s:'dormir',p:'dors dors dort dormons dormez dorment',pp:'dormi',f:'dormir',ps:'dormi'},
+ {s:'servir',p:'sers sers sert servons servez servent',pp:'servi',f:'servir',ps:'servi'},
+ {s:'vrir',p:'vre vres vre vrons vrez vrent',pp:'vert',f:'vrir',ps:'vri'},
+ {s:'frir',p:'fre fres fre frons frez frent',pp:'fert',f:'frir',ps:'fri'},
+ {s:'cueillir',p:'cueille cueilles cueille cueillons cueillez cueillent',pp:'cueilli',f:'cueiller',ps:'cueilli'},
+ {s:'quérir',p:'quiers quiers quiert quérons quérez quièrent',pp:'quis',f:'querr',ps:'qui'},
+ {s:'bouillir',p:'bous bous bout bouillons bouillez bouillent',pp:'bouilli',f:'bouillir',ps:'bouilli'},
+ {s:'courir',p:'cours cours court courons courez courent',pp:'couru',f:'courr',ps:'couru'},
+ {s:'mourir',only:['mourir'],p:'meurs meurs meurt mourons mourez meurent',pp:'mort',f:'mourr',ps:'mouru'},
+ {s:'fuir',p:'fuis fuis fuit fuyons fuyez fuient',pp:'fui',f:'fuir',ps:'fui'},
+ {s:'crire',p:'cris cris crit crivons crivez crivent',pp:'crit',f:'crir',ps:'crivi'},
+ {s:'lire',p:'lis lis lit lisons lisez lisent',pp:'lu',f:'lir',ps:'lu'},
+ {s:'suffire',p:'suffis suffis suffit suffisons suffisez suffisent',pp:'suffi',f:'suffir',ps:'suffi'},
+ {s:'rire',p:'ris ris rit rions riez rient',pp:'ri',f:'rir',ps:'ri'},
+ {s:'naître',only:['naître','renaître'],p:'nais nais naît naissons naissez naissent',pp:'né',f:'naîtr',ps:'naqui'},
+ {s:'aître',p:'ais ais aît aissons aissez aissent',pp:'u',f:'aîtr',ps:'u'},
+ {s:'aitre',p:'ais ais ait aissons aissez aissent',pp:'u',f:'aitr',ps:'u'},
+ {s:'boire',p:'bois bois boit buvons buvez boivent',pp:'bu',f:'boir',ps:'bu'},
+ {s:'croire',p:'crois crois croit croyons croyez croient',pp:'cru',f:'croir',ps:'cru'},
+ {s:'vivre',p:'vis vis vit vivons vivez vivent',pp:'vécu',f:'vivr',ps:'vécu'},
+ {s:'suivre',p:'suis suis suit suivons suivez suivent',pp:'suivi',f:'suivr',ps:'suivi'},
+ {s:'nuire',p:'nuis nuis nuit nuisons nuisez nuisent',pp:'nui',f:'nuir',ps:'nuisi'},
+ {s:'uire',p:'uis uis uit uisons uisez uisent',pp:'uit',f:'uir',ps:'uisi'},
+ {s:'aindre',p:'ains ains aint aignons aignez aignent',pp:'aint',f:'aindr',ps:'aigni'},
+ {s:'eindre',p:'eins eins eint eignons eignez eignent',pp:'eint',f:'eindr',ps:'eigni'},
+ {s:'oindre',p:'oins oins oint oignons oignez oignent',pp:'oint',f:'oindr',ps:'oigni'},
+ {s:'plaire',p:'plais plais plaît plaisons plaisez plaisent',pp:'plu',f:'plair',ps:'plu'},
+ {s:'taire',p:'tais tais tait taisons taisez taisent',pp:'tu',f:'tair',ps:'tu'},
+ {s:'traire',p:'trais trais trait trayons trayez traient',pp:'trait',f:'trair',ps:'-'},
+ {s:'clure',p:'clus clus clut cluons cluez cluent',pp:'clu',f:'clur',ps:'clu'},
+ {s:'soudre',p:'sous sous sout solvons solvez solvent',pp:'solu',f:'soudr',ps:'solu'},
  {s:'voyer',p:'voie voies voie voyons voyez voient',pp:'voyé',f:'verr'}
 ];
 const DOUBLE=['appeler','jeter','épeler','renouveler','ficeler','étinceler','feuilleter'];
 const ETRE=new Set(['aller','venir','devenir','revenir','parvenir','intervenir','survenir','advenir','arriver','partir','repartir','entrer','rentrer','sortir','ressortir','monter','remonter','descendre','redescendre','naître','renaître','mourir','décéder','rester','tomber','retomber','retourner']);
-function joinEr(st,e){if(/^[ao]/.test(e)){if(st.endsWith('c'))return st.slice(0,-1)+'ç'+e;if(st.endsWith('g'))return st+'e'+e}return st+e}
+function joinEr(st,e){if(/^[aâo]/.test(e)){if(st.endsWith('c'))return st.slice(0,-1)+'ç'+e;if(st.endsWith('g'))return st+'e'+e}return st+e}
 function erBase(s){
   const st=s.slice(0,-2);let mute=[st],fut=[s],note=/[cg]$/.test(st);
   if(DOUBLE.some(d=>s.endsWith(d))&&/e[lt]$/.test(st)){mute=[st+st.slice(-1)];fut=[mute[0]+'er'];note=true}
@@ -262,16 +272,18 @@ function erBase(s){
   else if(/ay$/.test(st)){const i=st.slice(0,-1)+'i';mute=[i,st];fut=[i+'er',s];note=true}
   const end=['e','es','e','ons','ez','ent'];
   const pres=end.map((e,k)=>([0,1,2,5].includes(k)?mute:[st]).map(x=>joinEr(x,e)));
-  return{pres,fut,pp:st+'é',group:'1. csoport (-er)'+(note?' · figyelj a helyesírásra!':'')};
+  return{pres,fut,pp:st+'é',psEr:st,group:'1. csoport (-er)'+(note?' · figyelj a helyesírásra!':'')};
 }
 function conjBase(s){
   let e=IRR.find(x=>x.only&&x.only.includes(s));
   if(!e){let best=null;for(const x of IRR){if(!x.only&&s.endsWith(x.s)&&(!best||x.s.length>best.s.length))best=x}e=best}
-  if(e){const pre=s.slice(0,s.length-e.s.length);return{pres:e.p.split(' ').map(x=>x==='-'?null:[pre+x]),fut:[pre+e.f],pp:pre+e.pp,group:'rendhagyó ige',impers:!!e.impers,imp:e.imp!=null?pre+e.imp:null}}
+  if(e){const pre=s.slice(0,s.length-e.s.length),P=x=>x==='-'?null:pre+x;
+    return{pres:e.p.split(' ').map(x=>x==='-'?null:[pre+x]),fut:[pre+e.f],pp:pre+e.pp,group:'rendhagyó ige',impers:!!e.impers,imp:e.imp!=null?pre+e.imp:null,
+      ps:e.ps?P(e.ps):undefined,psEr:!e.ps&&s.endsWith('er')?s.slice(0,-2):undefined,sj:e.sj?e.sj.split(' ').map(P):null,ip:e.ip?e.ip.split(' ').map(P):null,ppr:e.ppr?P(e.ppr):undefined}}
   if(s.endsWith('oir'))return null;
   if(s.endsWith('er')&&s.length>2)return erBase(s);
-  if(s.endsWith('ir')&&s.length>2){const st=s.slice(0,-2);return{pres:['is','is','it','issons','issez','issent'].map(x=>[st+x]),fut:[s],pp:st+'i',group:'2. csoport (-ir, nous -issons)'}}
-  if(s.endsWith('dre')){const st=s.slice(0,-2);return{pres:['s','s','','ons','ez','ent'].map(x=>[st+x]),fut:[s.slice(0,-1)],pp:st+'u',group:'3. csoport (-re)'}}
+  if(s.endsWith('ir')&&s.length>2){const st=s.slice(0,-2);return{pres:['is','is','it','issons','issez','issent'].map(x=>[st+x]),fut:[s],pp:st+'i',ps:st+'i',group:'2. csoport (-ir, nous -issons)'}}
+  if(s.endsWith('dre')){const st=s.slice(0,-2);return{pres:['s','s','','ons','ez','ent'].map(x=>[st+x]),fut:[s.slice(0,-1)],pp:st+'u',ps:st+'i',group:'3. csoport (-re)'}}
   return null;
 }
 function verbInfo(fr,hu,heur){
@@ -284,9 +296,14 @@ function verbInfo(fr,hu,heur){
   if(heur){const hasNi=/(^|[\s,;(])\S*ni($|[\s,;)!?.])/i.test(String(hu||''));if(!hasNi&&(!refl||rest))return null}
   return{base:inf,refl,rest,display:(refl?(VOWEL.test(inf)?"s'":'se '):'')+inf+(rest?' '+rest:'')};
 }
-const TENSES=[['pres','Présent','jelen idő'],['pc','Passé composé','összetett múlt'],['imp','Imparfait','folyamatos múlt'],['fp','Futur proche','közeli jövő'],['fs','Futur simple','egyszerű jövő'],['cond','Conditionnel','feltételes mód']];
+const TENSES=[['pres','Présent','jelen idő','ind'],['pc','Passé composé','összetett múlt','ind'],['imp','Imparfait','folyamatos múlt','ind'],['pqp','Plus-que-parfait','régmúlt','ind'],['ps','Passé simple','irodalmi múlt (főleg olvasáshoz)','ind'],['fp','Futur proche','közeli jövő','ind'],['fs','Futur simple','egyszerű jövő','ind'],['fa','Futur antérieur','befejezett jövő','ind'],
+ ['cond','Conditionnel présent','feltételes mód','cond'],['cp','Conditionnel passé','múlt idejű feltételes','cond'],['subj','Subjonctif présent','kötőmód','subj'],['impe','Impératif','felszólító mód','impe']];
+const MOODS=[['ind','Indicatif','kijelentő mód'],['cond','Conditionnel','feltételes mód'],['subj','Subjonctif','kötőmód'],['impe','Impératif','felszólító mód']];
 const TN=Object.fromEntries(TENSES.map(t=>[t[0],t]));
 const AVOIR=['ai','as','a','avons','avez','ont'],ETREF=['suis','es','est','sommes','êtes','sont'],ALLER=['vais','vas','va','allons','allez','vont'];
+const AUX={pc:[AVOIR,ETREF],pqp:['avais avais avait avions aviez avaient','étais étais était étions étiez étaient'],fa:['aurai auras aura aurons aurez auront','serai seras sera serons serez seront'],cp:['aurais aurais aurait aurions auriez auraient','serais serais serait serions seriez seraient']};
+for(const k in AUX)AUX[k]=AUX[k].map(x=>Array.isArray(x)?x:x.split(' '));
+const circ=st=>st.replace(/([iu])([^iu]*)$/,(m,v,r)=>(v==='i'?'î':'û')+r);
 const RP=['me','te','se','nous','vous','se'];
 const rp=(k,next)=>([0,1,2,5].includes(k)&&VOWEL.test(next))?RP[k][0]+"'":RP[k]+' ';
 function conjugate(raw){
@@ -298,25 +315,53 @@ function conjugate(raw){
   const mk=fn=>[0,1,2,3,4,5].map(k=>persons.includes(k)?fn(k):null);
   const R=(k,forms)=>forms.map(f=>(refl?rp(k,f):'')+f+rest);
   const IE=['ais','ais','ait','ions','iez','aient'],FE=['ai','as','a','ons','ez','ont'];
+  // -ger / -cer: a lágyító e / ç nem kell i előtt (mangions, commencions)
+  const soft=(st,e)=>{if(e[0]==='i'||e[0]==='e'){if(inf.endsWith('ger')&&st.endsWith('ge'))st=st.slice(0,-1);if(inf.endsWith('cer'))st=st.replace(/ç$/,'c')}return st};
+  const nousSt=b.pres[3]?b.pres[3][0].replace(/ons$/,''):null;
   const out={display:vi.display,inf,refl,etre,pp:b.pp,group:b.group,impers:!!b.impers};
   out.pres=mk(k=>R(k,b.pres[k]));
-  const imSt=b.imp||b.pres[3][0].replace(/ons$/,'');
-  out.imp=mk(k=>{let st=imSt;if(IE[k][0]==='i'){if(inf.endsWith('ger')&&st.endsWith('ge'))st=st.slice(0,-1);if(inf.endsWith('cer'))st=st.replace(/ç$/,'c')}return R(k,[st+IE[k]])});
+  const imSt=b.imp||nousSt;
+  out.imp=mk(k=>R(k,[soft(imSt,IE[k])+IE[k]]));
   out.fs=mk(k=>R(k,b.fut.map(f=>f+FE[k])));
   out.cond=mk(k=>R(k,b.fut.map(f=>f+IE[k])));
   out.fp=mk(k=>[ALLER[k]+' '+(refl?rp(k,inf):'')+inf+rest]);
-  out.pc=mk(k=>{const aux=etre?ETREF[k]:AVOIR[k];const pre=(refl?rp(k,aux):'')+aux+' ';const pp=b.pp;
+  // összetett igeidők: segédige (avoir / être) + participe passé, être mellett egyeztetve
+  const compound=aux=>mk(k=>{const a=(etre?aux[1]:aux[0])[k];const pre=(refl?rp(k,a):'')+a+' ';const pp=b.pp;
     if(!etre)return[pre+pp+rest];
     const f=pp+'e',pm=pp.endsWith('s')?pp:pp+'s',pf=pp+'es';
     const list=k<3?[pp,f]:k===4?[pm,pf,pp,f]:[pm,pf];
     const disp=k<3?pp+'(e)':k===4?pp+'(e)(s)':(pp.endsWith('s')?pp+'(es)':pp+'(e)s');
     return[pre+disp+rest,...list.map(x=>pre+x+rest)]});
+  for(const t of ['pc','pqp','fa','cp'])out[t]=compound(AUX[t]);
+  // passé simple
+  const PSE=['s','s','t','mes','tes','rent'],PSER=['ai','as','a','âmes','âtes','èrent'];
+  out.ps=b.ps===null?mk(()=>null):b.psEr!=null?mk(k=>R(k,[joinEr(b.psEr,PSER[k])])):mk(k=>R(k,[(k===3||k===4?circ(b.ps):b.ps)+PSE[k]]));
+  // subjonctif présent: ils-tő (je, tu, il, ils) + nous-tő (nous, vous)
+  const SE=['e','es','e','ions','iez','ent'];
+  out.subj=mk(k=>{const sj=b.sj;
+    if(sj&&sj.length===6)return sj[k]==null?null:R(k,[sj[k]]);
+    const ils=b.pres[5]?b.pres[5][0].replace(/ent$/,''):null;
+    const st=sj?(k===3||k===4?sj[sj.length-1]:sj[0]):(k===3||k===4?nousSt:ils);
+    return st==null?null:R(k,[soft(st,SE[k])+SE[k]])});
+  // impératif: csak tu, nous, vous; -es végű tu-alak s nélkül (parle, ouvre)
+  const IPP={1:'toi',3:'nous',4:'vous'};
+  out.impe=[0,1,2,3,4,5].map(k=>{if(!(k in IPP)||b.impers)return null;
+    let fs=b.ip?[b.ip[{1:0,3:1,4:2}[k]]]:b.pres[k];if(!fs||fs[0]==null)return null;
+    if(!b.ip&&k===1)fs=fs.map(f=>f.endsWith('es')?f.slice(0,-1):f);
+    return fs.map(f=>(refl?f+'-'+IPP[k]:f)+rest)});
+  out.ppr=b.ppr!==undefined?(b.ppr==='-'||b.ppr===null?null:b.ppr):(nousSt?nousSt+'ant':null);
   return out;
 }
 const SUBJ=['je','tu','il/elle/on','nous','vous','ils/elles'];
 function subj(k,form,impers){if(impers)return'il';if(k===0)return VOWEL.test(form)?"j'":'je';return SUBJ[k]}
-function fullForm(k,form,impers){const s=subj(k,form,impers);return s==="j'"?s+form:s+' '+form}
-function fullSpeak(k,form,impers){const s=impers?'il':(['je','tu','il','nous','vous','ils'][k]);const f=form.replace(/\([^)]*\)/g,'');return (k===0&&!impers&&VOWEL.test(f))?"j'"+f:s+' '+f}
+const que=s=>(/^[aeiouy]/.test(s)?"qu'":'que ')+s;
+const glue=(s,f)=>/'$/.test(s)?s+f:s+' '+f;
+// alany igeidő szerint: subjonctif-ban „que je”, impératif-ban zárójelben
+function subjT(t,k,form,impers){if(t==='impe')return['','(tu)','','(nous)','(vous)',''][k];const s=subj(k,form,impers);return t==='subj'?que(s):s}
+function fullFormT(t,k,form,impers){return t==='impe'?form:glue(subjT(t,k,form,impers),form)}
+function speakT(t,k,form,impers){const f=form.replace(/\([^)]*\)/g,'');if(t==='impe')return f;let s=impers?'il':['je','tu','il','nous','vous','ils'][k];if(k===0&&!impers&&VOWEL.test(f))s="j'";if(t==='subj')s=que(s);return glue(s,f)}
+const fullForm=(k,form,impers)=>fullFormT('',k,form,impers);
+const fullSpeak=(k,form,impers)=>speakT('',k,form,impers);
 /*END ENGINE*/
 
 const BUILTIN=[['être','lenni'],['avoir','birtokolni, van valamije'],['aller','menni'],['faire','csinálni'],['dire','mondani'],['pouvoir','tudni, képesnek lenni'],['vouloir','akarni'],['devoir','kell, tartozni'],['savoir','tudni (valamit)'],['voir','látni'],['venir','jönni'],['prendre','venni, fogni'],['mettre','tenni'],['partir','elindulni'],['sortir','kimenni'],['dormir','aludni'],['lire','olvasni'],['écrire','írni'],['boire','inni'],['connaître','ismerni'],['croire','hinni'],['vivre','élni'],['comprendre','megérteni'],['apprendre','tanulni'],['attendre','várni'],['répondre','válaszolni'],['vendre','eladni'],['entendre','hallani'],['finir','befejezni'],['choisir','választani'],['réussir','sikerülni'],['parler','beszélni'],['aimer','szeretni'],['manger','enni'],['commencer','kezdeni'],['acheter','vásárolni'],['préférer','jobban szeretni'],['appeler','hívni'],['jouer','játszani'],['regarder','nézni'],['écouter','hallgatni'],['travailler','dolgozni'],['habiter','lakni'],['arriver','megérkezni'],['rester','maradni'],['tomber','leesni'],['ouvrir','kinyitni'],['courir','futni'],['recevoir','kapni'],['envoyer','küldeni'],['payer','fizetni'],['nettoyer','takarítani'],['se lever','felkelni'],["s'appeler",'hívják (valahogy)'],['se laver','mosakodni'],["s'habiller",'felöltözni'],['se coucher','lefeküdni']].map(([fr,hu])=>({fr,hu}));
@@ -327,7 +372,81 @@ const TIPS={
  imp:'Tő: a jelen idejű <b>nous</b>-alak -ons nélkül (nous finiss<s>ons</s> → finiss-)<br>Végződések: -ais, -ais, -ait, -ions, -iez, -aient<br>Egyetlen kivétel: être → <b>ét-</b> (j\'étais).',
  fp:'<b>aller</b> jelen ideje + <b>főnévi igenév</b>: je vais manger = enni fogok.',
  fs:'Tő: a <b>főnévi igenév</b> (-re végűeknél az e elhagyva: prendre → prendr-)<br>Végződések: -ai, -as, -a, -ons, -ez, -ont<br>Rendhagyó tövek: être → ser-, avoir → aur-, aller → ir-, faire → fer-, pouvoir → pourr-, vouloir → voudr-, venir → viendr-, voir → verr-, savoir → saur-, devoir → devr-.',
- cond:'Tő: ugyanaz, mint a futur simple-ben (parler-, ser-, aur-…)<br>Végződések: az imparfait végződései: -ais, -ais, -ait, -ions, -iez, -aient<br>je voudrais = szeretnék.'
+ cond:'Tő: ugyanaz, mint a futur simple-ben (parler-, ser-, aur-…)<br>Végződések: az imparfait végződései: -ais, -ais, -ait, -ions, -iez, -aient<br>je voudrais = szeretnék.',
+ pqp:'<b>avoir / être imparfait-ja</b> (avais, étais…) + <b>participe passé</b>.<br>Ugyanazok az igék kérnek être-t, mint a passé composé-ban, és ugyanúgy egyeztetünk: elle était parti<b>e</b>.<br>Jelentése: valami, ami egy másik múltbeli esemény <b>előtt</b> történt.',
+ ps:'Főleg írott, irodalmi múlt – olvasáshoz kell felismerni.<br><b>-er igék</b>: -ai, -as, -a, -âmes, -âtes, -èrent (il parla, ils parlèrent)<br><b>-ir / -re igék</b>: -is, -is, -it, -îmes, -îtes, -irent (il finit, il vendit)<br>Sok rendhagyó ige <b>-u-</b> tövű: il fut, il eut, il put, il voulut, il lut; a venir / tenir: il vint, il tint.',
+ fa:'<b>avoir / être futur simple-je</b> (aurai, serai…) + <b>participe passé</b>.<br>Jövőbeli esemény, ami egy másik jövőbeli pont <b>előtt</b> befejeződik: Quand tu arriveras, j\'aurai fini.',
+ cp:'<b>avoir / être conditionnel-je</b> (aurais, serais…) + <b>participe passé</b>.<br>„…tam volna”: j\'aurais aimé = szerettem volna. Si + plus-que-parfait mellett áll: Si j\'avais su, je serais venu.',
+ subj:'<b>je, tu, il, ils</b>: a jelen idejű <b>ils</b>-alak töve (ils finiss<s>ent</s> → finiss-) + -e, -es, -e, -ent<br><b>nous, vous</b>: a <b>nous</b>-tő + -ions, -iez (mint az imparfait)<br>Mindig <b>que</b> után: il faut que je parte. Rendhagyó: être (sois), avoir (aie), aller (aille), faire (fasse), pouvoir (puisse), savoir (sache), vouloir (veuille).',
+ impe:'Csak <b>tu, nous, vous</b> alakja van, alany nélkül: Viens ! Allons ! Écoutez !<br>A jelen idő alakjai, de az <b>-er</b> igéknél (és az ouvrir-félénél) a tu-alakból elmarad az -s: tu parles → Parle !<br>Visszaható igénél a névmás kötőjellel az ige után áll: Lève-toi ! Asseyez-vous !<br>Rendhagyó: être (sois, soyons, soyez), avoir (aie, ayons, ayez), savoir (sache…), vouloir (veuillez).'
+};
+
+/* ---------- memóriakapcsok (beépített; a felhasználó felülírhatja: S.mnemo) ----------
+   Kulcsok: 't:<igeidő>' és 'v:<főnévi igenév>'. **félkövér**, sortörés = új sor. */
+const MNEMO={
+ 't:pres':'**-er igék: e, es, e – ons, ez, ent.** A „néma négyes” (je parle, tu parles, il parle, ils parlent) ugyanúgy hangzik, csak a nous és a vous alak szól másképp.\n**Csizma-szabály:** a tőváltó igéknél (acheter → j\'achète, venir → je viens) a je–tu–il–ils mezők a táblázatban egy csizmát rajzolnak ki – csak ott változik a tő, a nous–vous „szárban” nem.',
+ 't:pc':'**DR & MRS VANDERTRAMP** – az être-rel ragozott igék kezdőbetűi: Devenir, Revenir, Monter, Rester, Sortir, Venir, Aller, Naître, Descendre, Entrer, Rentrer, Tomber, Retourner, Arriver, Mourir, Partir.\nKépzelj el egy házat: bemész (entrer), kijössz (sortir), felmész (monter), lejössz (descendre), leesel (tomber), ott maradsz (rester)… – a helyváltoztatás és az állapotváltozás être-t kér.\nÉs **minden visszaható ige** (je me suis levé).',
+ 't:imp':'**nous-tő + -ais:** vedd a mai nous-alakot, vágd le az -ons-t, és megvan a tő: nous buv~~ons~~ → je buvais.\nAz ais, ais, ait, aient mind ugyanúgy hangzik [ɛ].\nEgyetlen kivétel: **être → ét-** (j\'étais), mert a „sommes”-ból nem lehetne tövet vágni.\nHáttér, szokás, leírás: „Gyerekkoromban mindig…”, „Esett az eső, amikor…”',
+ 't:pqp':'**Múlt a múlt előtt:** imparfait segédige (avais / étais) + participe passé.\nQuand je suis arrivé, il **était** déjà **parti**. – Mire odaértem, ő már elment.',
+ 't:ps':'**Mesék ideje:** Il était une fois… il **fut**, il **alla**, ils **vécurent** heureux.\nCsak felismerni kell: -er igéknél **a** hang (il parla), a többinél **i** vagy **u** (il fit, il prit, il eut, il fut).\nKalap (â, î, û) csak a nous és a vous alakban van.',
+ 't:fp':'**Menni fogok csinálni:** aller + főnévi igenév, mint angolul az „I\'m going to…”.\nJe vais manger = enni fogok. Beszédben ez a leggyakoribb jövő idő.',
+ 't:fs':'**Főnévi igenév + az avoir alakjai:** ai, as, a, (av)ons, (av)ez, ont – a végződés szinte az avoir jelen ideje!\nparler + ai = je parlerai; a -re végűek e-je elmarad: prendr**ai**.\nHa a végződés előtt **r** hangot hallasz, az jövő idő.',
+ 't:fa':'**Mire…, addigra már:** futur simple segédige (aurai / serai) + participe passé.\nQuand tu rentreras, j\'**aurai fini**. – Mire hazaérsz, befejezem.',
+ 't:cond':'**Jövő idő töve + imparfait végződése:** je parler + ais. Két ismerős darabból rakod össze!\nJe **voudrais**… = Szeretnék… – a legudvariasabb kérés.\nSi + imparfait → conditionnel: Si j\'avais le temps, je **viendrais**.',
+ 't:cp':'**Ami lehetett volna:** conditionnel segédige (aurais / serais) + participe passé.\nJ\'**aurais aimé** venir. – Szívesen eljöttem volna.\nSi j\'avais su, je **serais venu**. – Ha tudtam volna, eljöttem volna.',
+ 't:subj':'**que + ils-tő:** ils finiss~~ent~~ → que je finisse. A nous és a vous az imparfait alakját kölcsönzi (que nous finissions).\nKívánság, érzelem, kötelesség után jön: il faut que…, je veux que…, bien que…\nA „hét rendhagyó”: sois, aie, aille, fasse, puisse, sache, veuille.',
+ 't:impe':'**Jelen idő alany nélkül:** Mange ! Finissons ! Venez !\nAz -er igék tu-alakja elveszti az **s**-t: tu manges → Mange !\nVisszaható igénél a névmás kötőjellel hátra ugrik: Lève-toi ! Asseyez-vous !',
+ 'v:être':'je **suis** = vagyok (de a suivre „követem” alakja is suis!). tu es / il est ugyanúgy hangzik [ɛ].\nnous **sommes**, vous **êtes**, ils **sont**.\nParticipe: **été** – ugyanaz, mint a „nyár” szó.',
+ 'v:avoir':'**ai – as – a:** mintha háromszor mondanád, hogy „a”.\nils **ont** [ɔ̃] ≠ ils **sont** [sɔ̃] – csak az s különbözteti meg a „van nekik”-et a „vannak”-tól.\nParticipe: **eu** – egyetlen hang [y].',
+ 'v:aller':'Négy tő keveredik: **v**ais / **v**as / **v**a / **v**ont, **all**ons / **all**ez, **ir**ai (jövő), **aill**e (subjonctif).\nMondóka: „VAs, ALLons, IRni” – v-, all-, ir-.',
+ 'v:faire':'vous **faites** és ils **font** – nem „faisez”!\nA három „-tes” vous-alakot együtt tanuld: vous **êtes**, vous **faites**, vous **dites**.',
+ 'v:dire':'vous **dites** (nem „disez”) – a „-tes” trió tagja: êtes, faites, dites.\nParticipe: **dit**.',
+ 'v:pouvoir':'**peux – peux – peut**: x, x, t, ugyanúgy, mint a vouloir (veux, veux, veut).\nils **peuvent** – a csizma talpa.\nParticipe: **pu**, rövid, mint egy pukkanás.',
+ 'v:vouloir':'**veux – veux – veut**: x, x, t, mint a pouvoirnál.\nUdvarias kérés: je **voudrais** (szeretnék).\n**Veuillez**… = Legyen szíves… (hivatalos levelekben).',
+ 'v:devoir':'dois – dois – doit → ils **doivent**.\nParticipe **dû**: a kalap azért kell, hogy ne keverd a „du” névelővel.',
+ 'v:savoir':'**savoir** = tudni (tényt, tudást), **connaître** = ismerni (embert, helyet).\nje **sais**, participe **su**.\nFelszólítás és subjonctif: **sache** – „Sache que…” = Tudd, hogy…',
+ 'v:voir':'vois – vois – voit, de nous **voyons**: az i-ből y lesz, ha magánhangzó jön utána.\nJövő: je **verrai** – két r, mint két szem. 👀',
+ 'v:venir':'viens – viens – vient → ils **viennent** (csizma, két n).\nJövő: je **viendrai** – becsúszik egy d.\n**Venir de** + igenév = épp most: je viens de manger.',
+ 'v:prendre':'je prends, il **prend** (a d marad), de nous **pren**ons, ils **prenn**ent – a d ott tűnik el, ahol hangzana.\nParticipe: **pris**. Ugyanígy: apprendre, comprendre.',
+ 'v:comprendre':'Pont úgy, mint a prendre: je comprends, nous comprenons, ils comprennent.\nParticipe: **compris** – „Compris ?” = Érthető?',
+ 'v:apprendre':'Mint a prendre: j\'apprends, nous apprenons, ils apprennent; j\'ai **appris**.\nApprendre à faire qqch = megtanulni valamit csinálni.',
+ 'v:mettre':'mets – mets – met: egy t egyes számban, kettő többesben (mettons, mettent).\nParticipe: **mis**.',
+ 'v:partir':'pars – pars – part: a tő végi t egyes számban eltűnik, többesben visszajön (nous partons).\nUgyanígy: sortir (je sors), dormir (je dors), sentir (je sens), servir (je sers).\nÊtre-rel: je suis parti(e).',
+ 'v:sortir':'sors – sors – sort, nous sortons – mint a partir.\nÊtre-rel, ha „kimenni”: je suis sorti(e).',
+ 'v:dormir':'dors – dors – dort, nous **dorm**ons – az m többesben tér vissza.\nJövő: je dormirai (szabályos).',
+ 'v:lire':'lis – lis – lit, de nous li**s**ons – az s többesben bukkan elő.\nParticipe: **lu**.',
+ 'v:écrire':'écris – écris – écrit, de nous écri**v**ons – a v többesben jelenik meg.\nParticipe: **écrit** (= írott, írásbeli).',
+ 'v:boire':'Három tő: **boi**s, nous **buv**ons, ils **boiv**ent.\nParticipe: **bu**. „Buvez de l\'eau !”',
+ 'v:connaître':'connais – connais – **connaît**: a kalap csak a t előtt marad meg.\nParticipe: **connu**. Embert, helyet ismerni (≠ savoir).',
+ 'v:croire':'crois – crois – croit, nous **croy**ons – mint a voir (voyons).\nParticipe: **cru**.',
+ 'v:vivre':'vis – vis – vit, participe **vécu** – „le vécu” = a megélt tapasztalat.',
+ 'v:finir':'**2. csoport:** többesben megjelenik az **-iss-**: nous fin**iss**ons, ils fin**iss**ent.\nGondolj egy kígyóra: finisss… 🐍',
+ 'v:choisir':'Mint a finir: je choisis, nous chois**iss**ons. 🐍',
+ 'v:réussir':'Mint a finir: je réussis, nous réuss**iss**ons. Réussir à = sikerül valami.',
+ 'v:attendre':'**-dre igék:** s, s, –, ons, ez, ent: il attend (nincs végződés, a d marad).\nParticipe -u: **attendu**. Ugyanígy: répondre, vendre, entendre.',
+ 'v:parler':'Az -er igék mintapéldája. Hangzásra je parle = tu parles = il parle = ils parlent.\nÍrásban: e, es, e, ons, ez, ent.',
+ 'v:manger':'nous mang**e**ons: az e azért marad, hogy a g lágy maradjon [ʒ] az o előtt. Ugyanígy: je mang**e**ais.\nDe i előtt nem kell: nous mangions.',
+ 'v:commencer':'nous commen**ç**ons: a cédille (ç) azért kell, hogy a/o előtt is [s]-nek ejtsd.\ni és e előtt nem kell: nous commencions.',
+ 'v:acheter':'j\'ach**è**te: a néma végződés előtt az e-ből è lesz – a csizmában. nous achetons-ban nem.\nJövő: j\'ach**è**terai.',
+ 'v:préférer':'je préf**è**re, de nous préf**é**rons – a csizmában az é nyílt è lesz.',
+ 'v:appeler':'je m\'appe**ll**e: két l a csizmában, egy a nous / vous alakban (nous nous appelons).\nJövő: j\'appe**ll**erai.',
+ 'v:ouvrir':'-ir végű, mégis -er igeként ragozod: j\'ouvre, tu ouvres; felszólítás: **Ouvre !**\nParticipe: **ouvert** (= nyitva).',
+ 'v:courir':'Jelenben egy r (je cours), jövőben kettő: je cou**rr**ai – fuss, fuss!',
+ 'v:recevoir':'**ç** kell, ha a c után o vagy u jön: je reçois, j\'ai reçu; de nous recevons.',
+ 'v:envoyer':'Jövő: j\'**enverr**ai (mint a voir: verrai).\nJelenben néma e előtt az y-ból i lesz: j\'envoie.',
+ 'v:payer':'je paie **vagy** je paye – mindkettő helyes.',
+ 'v:nettoyer':'-oyer igéknél néma e előtt az y-ból i lesz: je netto**i**e, de nous nettoyons.',
+ 'v:arriver':'DR & MRS VANDERTRAMP tagja: je **suis** arrivé(e).',
+ 'v:rester':'DR & MRS VANDERTRAMP tagja: je **suis** resté(e). Vigyázz: rester = maradni (nem „pihenni”)!',
+ 'v:tomber':'DR & MRS VANDERTRAMP tagja: je **suis** tombé(e). Tomber amoureux = beleszeretni.',
+ 'v:lever':'Visszahatóan: je **me** lève, je **me suis** levé(e), és felszólításban a névmás hátra ugrik: **Lève-toi !**',
+ 'v:laver':'Visszahatóan: je **me** lave; összetett időben être: je me suis lavé(e). Lave-toi les mains !',
+ 'v:habiller':'Visszahatóan: je **m\'**habille (h előtt is elidálódik), je me suis habillé(e). Habille-toi !',
+ 'v:coucher':'Visszahatóan: je **me** couche, je me suis couché(e). Couche-toi !',
+ 'v:falloir':'Csak „il” alakja van: il **faut** = kell. Múlt: il a fallu, jövő: il faudra, subjonctif: qu\'il faille.',
+ 'v:pleuvoir':'Csak „il”: il **pleut** (esik az eső), il a **plu** – ugyanaz a participe, mint a plaire-é!',
+ 'v:naître':'Születés: je **suis né(e)** (être!). Passé simple-ben sírfeliratokon: il naquit.',
+ 'v:mourir':'Halál: il **est mort** (être!). meurs – meurs – meurt, de nous mourons. Jövő: je mou**rr**ai.'
 };
 
 /* ---------- állapot ---------- */
@@ -337,8 +456,8 @@ try{const old=localStorage.getItem('monfrancais.v1');if(old&&USER&&!localStorage
 const toLogin=()=>location.replace('/login');
 function makeWord(fr,hu,type,note){fr=String(fr||'').trim();hu=String(hu||'').trim();const t=String(type||'').trim();return{id:hash(fold(norm(fr))),fr,hu,type:t,note:String(note||'').trim(),verb:detectVerb(fr,hu,t)}}
 function detectVerb(fr,hu,t){const tn=deacc(String(t||'').toLowerCase());if(tn&&/ige|verb/.test(tn))return !!verbInfo(fr,hu,false);if(tn&&!/kif|expr/.test(tn))return false;return !!verbInfo(fr,hu,true)}
-function defaultState(){return{v:1,lists:[],prog:{},settings:{size:12,csize:8,article:true,autoplay:true,rate:0.9,voice:'',tenses:['pres','pc'],cardDir:'fr',src:'smart',conjSrc:['lists','builtin'],baseOff:[]},stats:{days:{}},updatedAt:0}}
-function migrate(o){const d=defaultState();o=o||{};return{...d,...o,settings:{...d.settings,...(o.settings||{})},stats:{days:{},...(o.stats||{})},prog:o.prog||{},lists:Array.isArray(o.lists)?o.lists:d.lists}}
+function defaultState(){return{v:1,lists:[],prog:{},settings:{size:12,csize:8,article:true,autoplay:true,rate:0.9,voice:'',tenses:['pres','pc'],cardDir:'fr',src:'smart',conjSrc:['lists','builtin'],baseOff:[],engine:'browser',serverVoice:'',dialect:'any',gender:'any',mnemo:false},mnemo:{},stats:{days:{}},updatedAt:0}}
+function migrate(o){const d=defaultState();o=o||{};return{...d,...o,settings:{...d.settings,...(o.settings||{})},stats:{days:{},...(o.stats||{})},prog:o.prog||{},mnemo:o.mnemo&&typeof o.mnemo==='object'?o.mnemo:{},lists:Array.isArray(o.lists)?o.lists:d.lists}}
 function load(){try{const r=localStorage.getItem(KEY);if(r)return migrate(JSON.parse(r))}catch(e){}return defaultState()}
 function save(){S.updatedAt=Date.now();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}pushCloud()}
 /* Alapszótár: közös, csak olvasható leckék (dictionary/base.csv a szerveren). Nem kerül a felhasználó mentésébe,
@@ -370,16 +489,57 @@ function maxBox(w){return Math.max(0,...['rec','write','dict'].map(s=>(S.prog['w
 function hardWords(words){return words.map(w=>{let ok=0,bad=0;for(const s of ['rec','write','dict']){const p=S.prog['w|'+w.id+'|'+s];if(p){ok+=p.ok;bad+=p.bad}}return{w,ok,bad}}).filter(x=>x.bad>0).sort((a,b)=>(b.bad/(b.ok+b.bad+1))-(a.bad/(a.ok+a.bad+1))||b.bad-a.bad).map(x=>x.w)}
 function streak(){let n=0;const d=new Date();if(!S.stats.days[today()])d.setDate(d.getDate()-1);while(S.stats.days[fmtDay(d)]){n++;d.setDate(d.getDate()-1)}return n}
 
-/* ---------- felolvasás ---------- */
-let VOICES=[],frVoice=null,ttsCap=null;
-function rankVoice(vs){const sc=v=>(/fr[-_]FR/i.test(v.lang)?10:0)+(/google|premium|enhanced|natural|neural|online/i.test(v.name)?5:0)+(/amélie|amelie|thomas|audrey|marie|denise|henri|julie|paul|aurélie/i.test(v.name)?2:0);return vs.slice().sort((a,b)=>sc(b)-sc(a))[0]||null}
-function loadVoices(){if(!('speechSynthesis' in window))return;try{VOICES=speechSynthesis.getVoices().filter(v=>/^fr/i.test(v.lang));frVoice=VOICES.find(v=>v.voiceURI===S.settings.voice)||rankVoice(VOICES)}catch(e){}}
-function say(text,slow){text=String(text||'').trim();if(!text)return;
-  if('speechSynthesis' in window&&(frVoice||!ttsCap)){try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.lang='fr-FR';if(frVoice)u.voice=frVoice;u.rate=slow?Math.max(.4,S.settings.rate*.6):S.settings.rate;speechSynthesis.speak(u);return}catch(e){}}
-  if(ttsCap){ttsCap.speak(text,{language:'fr',rate:slow?.7:Math.min(1.5,Math.max(.7,S.settings.rate))}).catch(()=>{});return}
-  toast('Ezen az eszközön nem érhető el francia felolvasás.')}
-function speechStop(){try{speechSynthesis.cancel()}catch(e){}try{ttsCap&&ttsCap.stop()}catch(e){}}
+/* ---------- felolvasás ----------
+   Alapból a böngésző (Web Speech API) hangjai; ha a szerveren van TTS-token (lásd /api/tts/status), a szerver Piper-hangjai is választhatók.
+   A választott böngészőhang eszközfüggő (voiceURI), ezért a tájszólás + nem szűrő is mentődik: másik eszközön ez alapján választunk. */
+let VOICES=[],frVoice=null,ttsCap=null,SRV={available:false,voices:[]};
+const DIALECTS=[['any','Bármelyik','🌐'],['fr-FR','Franciaország','🇫🇷'],['fr-CA','Kanada (Québec)','🇨🇦'],['fr-BE','Belgium','🇧🇪'],['fr-CH','Svájc','🇨🇭']];
+const GENDERS=[['any','Bármelyik'],['f','♀ Női'],['m','♂ Férfi']];
+const FEMV=/am[ée]lie|audrey|aur[ée]lie|marie|denise|julie|sylvie|ariane|charline|virginie|elsa|hortense|c[ée]line|chantal|caroline|\blea\b|léa|h[ée]l[èe]ne|fran[çc]oise|vivienne|[ée]lo[iï]se|brigitte|coralie|jacqueline|jos[ée]phine|yvette|in[èe]s|amandine|\baude\b|pauline|jeanne|louise|manon|chlo[ée]|camille|juliette|female|femme|siwis|jessica/i;
+const MALEV=/thomas|henri|\bpaul\b|\bjean\b|antoine|g[ée]rard|fabrice|claude|daniel|nicolas|guillaume|alain|r[ée]mi|j[ée]r[ôo]me|maurice|\byves\b|\blouis\b|thierry|\bdenis\b|nathan|olivier|beno[iî]t|alexandre|fr[ée]d[ée]ric|\bmale\b|homme|\btom\b|pierre|gilles|mathieu|f[ée]lix|arnaud|\bluc\b|\bmarc\b|\bhugo\b/i;
+const vDial=v=>{const m=String(v.lang||'').replace('_','-').match(/^([a-z]{2})(?:-([a-z]{2}))?/i);return m?(m[1].toLowerCase()+(m[2]?'-'+m[2].toUpperCase():'')):''};
+const vGender=v=>FEMV.test(v.name)?'f':MALEV.test(v.name)?'m':'';
+const gIcon=g=>g==='f'?'♀':g==='m'?'♂':'·';
+const dFlag=d=>(DIALECTS.find(x=>x[0]===d)||[0,0,'🌐'])[2];
+function voiceMatch(v,d,g){return(d==='any'||vDial(v)===d)&&(g==='any'||vGender(v)===g)}
+function rankVoice(vs,d){const sc=v=>(vDial(v)===(d&&d!=='any'?d:'fr-FR')?10:0)+(/google|premium|enhanced|natural|neural|online/i.test(v.name)?5:0)+(vGender(v)?2:0)+(v.localService===false?0:1);return vs.slice().sort((a,b)=>sc(b)-sc(a))[0]||null}
+function pickVoice(){const st=S.settings,d=st.dialect||'any',g=st.gender||'any';
+  const chosen=VOICES.find(v=>v.voiceURI===st.voice);if(chosen)return chosen;
+  return rankVoice(VOICES.filter(v=>voiceMatch(v,d,g)),d)||rankVoice(VOICES.filter(v=>voiceMatch(v,d,'any')),d)||rankVoice(VOICES,d)}
+function loadVoices(){if(!('speechSynthesis' in window))return;try{VOICES=speechSynthesis.getVoices().filter(v=>/^fr/i.test(v.lang));frVoice=pickVoice()}catch(e){}}
+const useServer=()=>S.settings.engine==='server'&&SRV.available&&SRV.voices.length>0;
+function srvVoice(){const st=S.settings,vs=SRV.voices;const v=vs.find(x=>x.id===st.serverVoice)||vs.find(x=>(st.gender==='any'||x.gender===st.gender)&&(st.dialect==='any'||x.lang===st.dialect))||vs[0];return v?v.id:''}
+async function loadTTS(){try{const r=await fetch('/api/tts/status',{cache:'no-store'});if(r.ok)SRV=await r.json()}catch(e){}}
+let SPKGEN=0,AUD=null;const UTT=new Set();
+// Egy szöveg felolvasása; a Promise a lejátszás végén teljesül (így több alak sorban is lejátszható).
+function speak1(text,slow,gen){return new Promise(done=>{if(gen!==SPKGEN)return done();
+  let fin=false;const end=()=>{if(!fin){fin=true;clearTimeout(guard);done()}};const guard=setTimeout(end,4000+text.length*180);
+  const rate=slow?Math.max(.4,S.settings.rate*.6):S.settings.rate;
+  const browser=()=>{if(gen!==SPKGEN)return end();
+    if('speechSynthesis' in window&&(frVoice||!ttsCap)){try{const u=new SpeechSynthesisUtterance(text);u.lang=frVoice?frVoice.lang:'fr-FR';if(frVoice)u.voice=frVoice;u.rate=rate;UTT.add(u);u.onend=u.onerror=()=>{UTT.delete(u);end()};speechSynthesis.speak(u);return}catch(e){}}
+    if(ttsCap){ttsCap.speak(text,{language:'fr',rate:slow?.7:Math.min(1.5,Math.max(.7,S.settings.rate))}).then(end,end);return}
+    toast('Ezen az eszközön nem érhető el francia felolvasás.');end()};
+  if(useServer()){const a=new Audio('/api/tts?'+new URLSearchParams({text,voice:srvVoice(),rate:rate.toFixed(2)}));AUD=a;
+    let failed=false;const fail=()=>{if(failed)return;failed=true;if(AUD===a)AUD=null;browser()};
+    a.onended=end;a.onerror=fail;a.play().catch(e=>{if(e&&e.name==='NotAllowedError')end();else fail()});return}
+  browser()})}
+function say(text,slow){text=String(text||'').trim();if(!text)return Promise.resolve();speechStop();return speak1(text,!!slow,SPKGEN)}
+// Több alak egymás után; onStep(i) jelzi, melyik szól éppen (-1 = vége).
+async function sayAll(list,onStep){speechStop();const gen=SPKGEN;
+  for(let i=0;i<list.length&&gen===SPKGEN;i++){onStep&&onStep(i);await speak1(list[i],false,gen);if(gen===SPKGEN)await new Promise(r=>setTimeout(r,280))}
+  if(gen===SPKGEN&&onStep)onStep(-1)}
+function speechStop(){SPKGEN++;try{speechSynthesis.cancel()}catch(e){}UTT.clear();if(AUD){try{AUD.pause()}catch(e){}AUD=null}try{ttsCap&&ttsCap.stop()}catch(e){}}
 let unlocked=false;function unlockSpeech(){if(unlocked)return;unlocked=true;try{const u=new SpeechSynthesisUtterance(' ');u.volume=0;speechSynthesis.speak(u)}catch(e){}}
+// Gyors hangváltó (ragozó táblázat, ragozás-gyakorlás): böngésző- és szerverhangok egy listában.
+function voiceSel(){let h='';const srv=useServer();
+  for(const [d,l,fl] of [...DIALECTS.slice(1),['other','Egyéb','🌐']]){const vs=VOICES.filter(v=>d==='other'?!DIALECTS.some(x=>x[0]===vDial(v)):vDial(v)===d);
+    if(vs.length)h+=`<optgroup label="${fl} ${l}">${vs.map(v=>`<option value="b:${esc(v.voiceURI)}" ${!srv&&frVoice===v?'selected':''}>${gIcon(vGender(v))} ${esc(v.name)}</option>`).join('')}</optgroup>`}
+  if(SRV.available&&SRV.voices.length)h+=`<optgroup label="🖥️ Szerver hangok">${SRV.voices.map(v=>`<option value="s:${esc(v.id)}" ${srv&&srvVoice()===v.id?'selected':''}>${dFlag(v.lang)} ${gIcon(v.gender)} ${esc(v.label)}</option>`).join('')}</optgroup>`;
+  return h?`<label class="vsel" title="Hang"><span aria-hidden="true">🗣️</span><select class="t" data-voicesel aria-label="Hang">${h}</select></label>`:''}
+document.addEventListener('change',e=>{const el=e.target;if(!el.matches||!el.matches('[data-voicesel]'))return;const v=el.value,st=S.settings;
+  if(v.startsWith('s:')){st.engine='server';st.serverVoice=v.slice(2);const sv=SRV.voices.find(x=>x.id===st.serverVoice);if(sv){st.dialect=sv.lang||'any';st.gender=sv.gender||'any'}}
+  else{st.engine='browser';st.voice=v.slice(2);const bv=VOICES.find(x=>x.voiceURI===st.voice);if(bv){st.dialect=DIALECTS.some(x=>x[0]===vDial(bv))?vDial(bv):'any';st.gender=vGender(bv)||'any'}}
+  save();loadVoices();$$('[data-voicesel]').forEach(x=>{x.value=v});say('Bonjour ! Je parle français.')});
 
 /* ---------- ékezetes billentyűk ---------- */
 const ACC=['é','è','ê','ë','à','â','ç','î','ï','ô','û','ù','ü','œ',"'"];
@@ -508,40 +668,87 @@ ACT.dontknow=()=>{if(SES.answered)return;finishCheck('',{res:'bad',reason:'bad',
 /* ragozás */
 function listVerbs(){const m=new Map();for(const w of activeWords()){if(!w.verb)continue;const c=conjugate(w.fr);if(c&&!m.has(c.display))m.set(c.display,{fr:c.display,src:w.fr,hu:w.hu})}return[...m.values()]}
 function conjVerbs(){const m=new Map();const cs=S.settings.conjSrc;if(cs.includes('lists'))for(const v of listVerbs())m.set(v.fr,v);if(cs.includes('builtin'))for(const v of BUILTIN)if(!m.has(v.fr))m.set(v.fr,{fr:v.fr,src:v.fr,hu:v.hu});return[...m.values()]}
+const verbHu=disp=>{const v=[...listVerbs(),...BUILTIN].find(x=>x.fr===disp);return v?v.hu:''};
+const COMPOUND=new Set(['pc','pqp','fa','cp']);
+const hasForms=(c,t)=>c&&Array.isArray(c[t])&&c[t].some(Boolean);
+function tenseChips(st){return MOODS.map(([m,n])=>`<div class="small muted mt" style="font-weight:800">${n}</div><div class="chips">${TENSES.filter(t=>t[3]===m).map(([k,tn,h])=>`<span class="chip ${st.tenses.includes(k)?'on':''}" data-act="tog" data-key="tenses" data-val="${k}">${tn} <span class="small">· ${h}</span></span>`).join('')}</div>`).join('')}
 function rConjSetup(){const st=S.settings,lv=listVerbs();
   app.innerHTML=`${back}<h1 class="mt">🔁 Ragozás</h1><p class="muted">Töltsd ki az ige összes alakját (az alanyt nem kell beírni). A hibás feladatokat a kör során újra megkapod.</p>
   <div class="card"><label class="f" style="margin-top:0">Igék</label><div class="chips">
    <span class="chip ${st.conjSrc.includes('lists')?'on':''}" data-act="tog" data-key="conjSrc" data-val="lists">Aktív listák igéi · ${lv.length}</span>
    <span class="chip ${st.conjSrc.includes('builtin')?'on':''}" data-act="tog" data-key="conjSrc" data-val="builtin">Gyakori igék · ${BUILTIN.length}</span></div>
-   ${lv.length?`<p class="small muted">${lv.slice(0,40).map(v=>esc(v.fr)).join(', ')}${lv.length>40?'…':''}</p>`:'<p class="small muted">Az aktív listáidban még nincs ige. A CSV-ben jelöld „ige” típussal, vagy a Szólisták oldalon kapcsold be.</p>'}
-   <label class="f">Igeidők</label><div class="chips">${TENSES.map(([k,n,h])=>`<span class="chip ${st.tenses.includes(k)?'on':''}" data-act="tog" data-key="tenses" data-val="${k}">${n} <span class="small">· ${h}</span></span>`).join('')}</div>
+   ${lv.length?`<p class="small muted">${lv.slice(0,40).map(v=>`<a href="#" data-act="showverb" data-v="${esc(v.src)}">${esc(v.fr)}</a>`).join(', ')}${lv.length>40?'…':''}</p>`:'<p class="small muted">Az aktív listáidban még nincs ige. A CSV-ben jelöld „ige” típussal, vagy a Szólisták oldalon kapcsold be.</p>'}
+   <label class="f">Igeidők</label>${tenseChips(st)}
    <label class="f">Hány feladat?</label>${chipGroup('csize',[5,8,12,20],st.csize)}
    <label class="f">Melyik igék?</label>${chipGroup('src',SRC,st.src)}
    <button class="btn block mt" data-act="startc">Indulás ▶</button></div>
-  <div class="card"><h2>📖 Ragozó szótár</h2><p class="small muted">Írj be egy igét, és megmutatom minden igeidőben.</p><div class="row"><input id="lk" class="t" style="flex:1;min-width:160px" ${INP} placeholder="pl. prendre, se lever, finir"><button class="btn" data-act="lookup">Mutasd</button></div>${accentBar()}<div id="lkout"></div></div>`}
+  <div class="card"><h2>📖 Ragozó szótár</h2><p class="small muted">Írj be egy igét, és megmutatom minden igeidőben, minden alakot felolvasva.</p><div class="row"><input id="lk" class="t" style="flex:1;min-width:160px" ${INP} list="verbdl" placeholder="pl. prendre, se lever, finir"><button class="btn" data-act="lookup">Mutasd</button></div>
+   <datalist id="verbdl">${[...new Set([...lv.map(v=>v.fr),...BUILTIN.map(v=>v.fr)])].map(v=>`<option value="${esc(v)}">`).join('')}</datalist>${accentBar()}<div id="lkout"></div></div>`}
 ACT.startc=()=>{const ts=S.settings.tenses;if(!ts.length){toast('Válassz legalább egy igeidőt!');return}const verbs=conjVerbs();if(!verbs.length){toast('Válassz igéket (saját lista vagy gyakori igék)!');return}
-  const items=[];for(const v of verbs)for(const t of TENSES.map(x=>x[0]).filter(x=>ts.includes(x)))items.push({k:'c|'+v.fr+'|'+t,v,tense:t});
-  const sel=pickItems(items,S.settings.csize||8,S.settings.src);if(!sel.length){toast('Még nincsenek nehéz igék – előbb gyakorolj egy kicsit!');return}startSession('ragozas',sel)};
+  const items=[];for(const v of verbs){const c=conjugate(v.src);for(const t of TENSES.map(x=>x[0]).filter(x=>ts.includes(x)))if(hasForms(c,t))items.push({k:'c|'+v.fr+'|'+t,v,tense:t})}
+  const sel=pickItems(items,S.settings.csize||8,S.settings.src);if(!sel.length){toast(items.length?'Még nincsenek nehéz igék – előbb gyakorolj egy kicsit!':'Ezekben az igeidőkben nincs gyakorolható alak.');return}startSession('ragozas',sel)};
 function rConj(){const it=cur();it.c=it.c||conjugate(it.v.src);const c=it.c,T=TN[it.tense],forms=c[it.tense];
-  const rows=forms.map((f,k)=>f?`<tr data-k="${k}"><td class="p">${esc(subj(k,f[0],c.impers))}</td><td><input class="t ci" ${INP}><div class="corr"></div></td><td style="width:1%"><button class="speak sm hide" data-act="sayk" data-k="${k}">🔊</button></td></tr>`:'').join('');
-  app.innerHTML=`${qHead()}<div class="card"><div class="center"><div class="prompt" style="padding:4px 0 10px"><div class="big">${esc(c.display)}</div><div class="note">${esc(it.v.hu)}</div></div><span class="pill">${T[1]}</span> <span class="pill a">${T[2]}</span> <span class="pill g">${esc(c.group)}</span></div>
-  <details class="tip"><summary>💡 Szabály</summary><div class="mt">${TIPS[it.tense]}</div></details>
+  const rows=forms.map((f,k)=>f?`<tr data-k="${k}"><td class="p">${esc(subjT(it.tense,k,f[0],c.impers))}</td><td><input class="t ci" ${INP}><div class="corr"></div></td><td style="width:1%"><button class="speak sm hide" data-act="sayk" data-k="${k}">🔊</button></td></tr>`:'').join('');
+  app.innerHTML=`${qHead()}<div class="card"><div class="row" style="justify-content:flex-end">${voiceSel()}</div><div class="center"><div class="prompt" style="padding:4px 0 10px"><div class="big">${esc(c.display)}</div><div class="note">${esc(it.v.hu)}</div></div><span class="pill">${T[1]}</span> <span class="pill a">${T[2]}</span> <span class="pill g">${esc(c.group)}</span></div>
+  <details class="tip"><summary>💡 Szabály${S.settings.mnemo?' és memóriakapocs':''}</summary><div class="mt">${TIPS[it.tense]}</div>${mnemoBox('t:'+it.tense,T[1])}${mnemoBox('v:'+c.inf,c.inf)}</details>
   <table class="conj mt">${rows}</table>${accentBar()}<button class="btn block" id="checkc" data-act="checkc">Ellenőrzés</button><div id="fb"></div></div>`;
   focusAns()}
-const SUBJRE=/^(je |j'|tu |il |elle |on |nous |vous |ils |elles )/;
-function checkForm(user,alts){const u=norm(user);if(!u)return'bad';const keys=alts.map(a=>fold(norm(a)));const cands=[u,u.replace(SUBJRE,'')].map(fold);
+const SUBJRE=/^(je |j'|tu |il |elle |on |nous |vous |ils |elles )/,QUERE=/^(que |qu')/;
+const cmpKey=s=>fold(norm(s)).replace(/\s*-\s*/g,' ');
+function checkForm(user,alts){const u=norm(user);if(!u)return'bad';const keys=alts.map(cmpKey);const v=u.replace(QUERE,'');const cands=[u,v,v.replace(SUBJRE,''),u.replace(SUBJRE,'')].map(cmpKey);
   if(cands.some(x=>keys.includes(x)))return'ok';if(cands.some(x=>keys.some(k=>deacc(k)===deacc(x))))return'near';return'bad'}
 ACT.checkc=()=>{const it=cur();if(SES.answered){next();return}const forms=it.c[it.tense];let worst='ok';
   $$('table.conj tr[data-k]').forEach(tr=>{const k=+tr.dataset.k,inp=tr.querySelector('input');const r=checkForm(inp.value,forms[k]);tr.className=r;inp.readOnly=true;
-    if(r!=='ok')tr.querySelector('.corr').textContent='✔ '+fullForm(k,forms[k][0],it.c.impers);tr.querySelector('.speak').classList.remove('hide');
+    if(r!=='ok')tr.querySelector('.corr').textContent='✔ '+fullFormT(it.tense,k,forms[k][0],it.c.impers);tr.querySelector('.speak').classList.remove('hide');
     if(r==='bad')worst='bad';else if(r==='near'&&worst==='ok')worst='near'});
   answer(worst);$('#checkc').classList.add('hide');
-  $('#fb').innerHTML=`<div class="fb ${worst}"><h3>${worst==='ok'?pick(OKMSG):worst==='near'?'Majdnem! Figyelj az ékezetekre. 🧐':'Nézd meg a javításokat, és mondd ki hangosan!'}</h3><button class="btn block" data-act="next" id="nextBtn">Tovább ⏎</button></div>`;setTimeout(()=>$('#nextBtn').focus(),30)};
-ACT.sayk=a=>{const it=cur(),k=+a.dataset.k;say(fullSpeak(k,it.c[it.tense][k][0],it.c.impers))};
-function conjTableHTML(c){return`<div class="center mt"><h2>${esc(c.display)}</h2><span class="pill g">${esc(c.group)}</span> <span class="pill ${c.etre?'r':''}">segédige: ${c.etre?'être':'avoir'}</span> <span class="pill a">participe passé: ${esc(c.pp)}</span></div>
-  <div class="grid2">${TENSES.map(([k,n,h])=>`<div class="tbox"><b>${n}</b> <span class="small muted">· ${h}</span><table class="conj">${c[k].map((f,i)=>f?`<tr class="say" data-act="sayw" data-t="${esc(fullSpeak(i,f[0],c.impers))}"><td class="p">${esc(subj(i,f[0],c.impers))}</td><td>${esc(f[0])}${f.length>1&&!c.etre||(k!=='pc'&&f.length>1)?` <span class="small muted">(${esc(f[1])})</span>`:''}</td></tr>`:'').join('')}</table></div>`).join('')}</div>
-  <p class="small muted">Koppints egy sorra a kiejtéshez. Ritka rendhagyó igéknél nézd meg a tankönyvben is.</p>`}
-ACT.lookup=()=>{const v=$('#lk').value;if(!v.trim())return;const c=conjugate(v);$('#lkout').innerHTML=c?conjTableHTML(c):`<div class="fb near">Ezt nem ismerem fel igeként. Főnévi igenevet írj, pl. <b>parler</b>, <b>finir</b>, <b>se laver</b>.</div>`};
+  $('#fb').innerHTML=`<div class="fb ${worst}"><h3>${worst==='ok'?pick(OKMSG):worst==='near'?'Majdnem! Figyelj az ékezetekre. 🧐':'Nézd meg a javításokat, és mondd ki hangosan!'}</h3>
+   <div class="row" style="justify-content:center"><button class="btn sm light" data-act="playdrill">▶ Mind felolvasása</button><button class="btn sm light" data-act="drilltbl">📖 Teljes táblázat</button></div>
+   <button class="btn block mt" data-act="next" id="nextBtn">Tovább ⏎</button></div><div id="drilltbl"></div>`;setTimeout(()=>$('#nextBtn').focus(),30)};
+ACT.sayk=a=>{const it=cur(),k=+a.dataset.k;say(speakT(it.tense,k,it.c[it.tense][k][0],it.c.impers))};
+ACT.playdrill=()=>{const it=cur(),c=it.c,rows=$$('table.conj tr[data-k]');const ks=rows.map(tr=>+tr.dataset.k);
+  sayAll(ks.map(k=>speakT(it.tense,k,c[it.tense][k][0],c.impers)),i=>rows.forEach((tr,j)=>tr.classList.toggle('playing',j===i)))};
+ACT.drilltbl=()=>{const it=cur(),el=$('#drilltbl');if(!el)return;if(el.innerHTML){el.innerHTML='';return}TBL.mood=TN[it.tense][3];el.innerHTML=conjTableHTML(it.c,it.v.hu)};
+
+/* teljes ragozó táblázat: igemód-fülek, soronként felolvasás, „▶ Mind” sorban felolvasva */
+const TBL={mood:'ind',c:null,hu:'',playing:null};
+function tenseBox(c,k,n,h){const rows=c[k].map((f,i)=>f?`<tr class="say" data-act="sayrow" data-i="${i}" data-t="${esc(speakT(k,i,f[0],c.impers))}"><td class="p">${esc(subjT(k,i,f[0],c.impers))}</td><td>${esc(f[0])}${f.length>1&&!COMPOUND.has(k)?` <span class="small muted">(${esc(f[1])})</span>`:''}</td></tr>`:'').join('');
+  if(!rows)return`<div class="tbox"><b>${n}</b> <span class="small muted">· ${h}</span><p class="small muted">Ennek az igének nincs ilyen alakja.</p></div>`;
+  return`<div class="tbox" data-tense="${k}"><div class="row" style="flex-wrap:nowrap;gap:6px"><div style="flex:1"><b>${n}</b> <span class="small muted">· ${h}</span></div><button class="btn sm light playbtn" data-act="playall" data-t="${k}" aria-label="${n} felolvasása">${TBL.playing===k?'■ Állj':'▶ Mind'}</button></div><table class="conj">${rows}</table>${mnemoBox('t:'+k,n)}</div>`}
+function conjTableHTML(c,hu){TBL.c=c;TBL.hu=hu||'';TBL.playing=null;
+  const ts=TENSES.filter(t=>TBL.mood==='all'||t[3]===TBL.mood);const pill=(t,txt,cls)=>`<span class="pill ${cls||''} say" data-act="sayw" data-t="${esc(t)}">${txt} 🔊</span>`;
+  return`<div class="ctbl"><div class="center mt"><h2 class="say" data-act="sayw" data-t="${esc(c.display)}" style="cursor:pointer">${esc(c.display)} 🔊</h2>${hu?`<div class="muted">${esc(hu)}</div>`:''}
+  <div class="mt"><span class="pill g">${esc(c.group)}</span> <span class="pill ${c.etre?'r':''}">segédige: ${c.etre?'être':'avoir'}</span> ${pill(c.pp,'participe passé: '+esc(c.pp),'a')} ${c.ppr?pill(c.ppr,'participe présent: '+esc(c.ppr),'a'):''}</div></div>
+  <div class="row mt" style="justify-content:space-between"><div class="chips">${[...MOODS,['all','Mind']].map(([m,n])=>`<span class="chip ${TBL.mood===m?'on':''}" data-act="tmood" data-m="${m}">${n}</span>`).join('')}</div>${voiceSel()}</div>
+  ${mnemoBox('v:'+c.inf,c.inf)}
+  <div class="grid2">${ts.map(([k,n,h])=>tenseBox(c,k,n,h)).join('')}</div>
+  <p class="small muted">Koppints egy sorra a kiejtéshez, vagy a ▶ Mind gombbal hallgasd meg az egész igeidőt. Ritka rendhagyó igéknél nézd meg a tankönyvben is.</p></div>`}
+function redrawTable(){const el=$('.ctbl');if(el&&TBL.c){speechStop();el.outerHTML=conjTableHTML(TBL.c,TBL.hu)}}
+ACT.tmood=a=>{TBL.mood=a.dataset.m;redrawTable()};
+ACT.sayrow=a=>{say(a.dataset.t)};
+ACT.playall=a=>{const k=a.dataset.t,box=a.closest('.tbox');if(TBL.playing===k){speechStop();TBL.playing=null;a.textContent='▶ Mind';$$('tr.playing').forEach(x=>x.classList.remove('playing'));return}
+  $$('.playbtn').forEach(b=>{b.textContent='▶ Mind'});$$('tr.playing').forEach(x=>x.classList.remove('playing'));
+  const rows=[...box.querySelectorAll('tr.say')];a.textContent='■ Állj';
+  sayAll(rows.map(r=>r.dataset.t),i=>{rows.forEach((r,j)=>r.classList.toggle('playing',j===i));if(i<0){a.textContent='▶ Mind';TBL.playing=null}});TBL.playing=k};
+function showVerb(v){const c=conjugate(v);$('#lkout').innerHTML=c?conjTableHTML(c,verbHu(c.display)):`<div class="fb near">Ezt nem ismerem fel igeként. Főnévi igenevet írj, pl. <b>parler</b>, <b>finir</b>, <b>se laver</b>.</div>`}
+ACT.lookup=()=>{const v=$('#lk').value;if(!v.trim())return;showVerb(v)};
+ACT.showverb=a=>{$('#lk').value=a.dataset.v;showVerb(a.dataset.v);$('#lkout').scrollIntoView({behavior:'smooth',block:'start'})};
+
+/* memóriakapcsok: beépített (MNEMO) vagy saját (S.mnemo), csak ha a beállításokban be van kapcsolva */
+const fmtMnemo=t=>esc(t).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/~~(.+?)~~/g,'<s>$1</s>').replace(/\n/g,'<br>');
+let MNEDIT=null;
+function mnemoBox(key,title){if(!S.settings.mnemo)return'';const own=Object.prototype.hasOwnProperty.call(S.mnemo,key)?S.mnemo[key]:null,def=MNEMO[key]||'',text=own!=null?own:def;
+  const head=`<b>🧠 ${esc(title)}</b>`;
+  if(MNEDIT===key)return`<div class="mnemo" data-mk="${esc(key)}" data-title="${esc(title)}">${head}<textarea class="t mt" rows="4" maxlength="1000" placeholder="Saját memóriakapocs – amitől neked megmarad. **félkövér** is használható.">${esc(text)}</textarea>
+   <div class="row mt"><button class="btn sm" data-act="mnsave">Mentés</button>${def?`<button class="btn sm light" data-act="mnreset">Alapértelmezett</button>`:''}${own!=null&&!def?`<button class="btn sm light" data-act="mnreset">Törlés</button>`:''}<button class="btn sm light" data-act="mncancel">Mégse</button></div></div>`;
+  if(!text)return`<div class="mnemo empty" data-mk="${esc(key)}" data-title="${esc(title)}"><button class="btn sm light" data-act="mnedit">🧠 + Saját memóriakapocs: ${esc(title)}</button></div>`;
+  return`<div class="mnemo" data-mk="${esc(key)}" data-title="${esc(title)}"><div class="row" style="flex-wrap:nowrap;gap:6px"><div style="flex:1">${head} <span class="pill ${own!=null?'g':''}">${own!=null?'saját':'beépített'}</span></div><button class="btn sm light" data-act="mnedit" aria-label="Szerkesztés">✏️</button></div><div class="mtext">${fmtMnemo(text)}</div></div>`}
+function redrawMnemo(el){const k=el.dataset.mk,t=el.dataset.title;$$('.mnemo').filter(x=>x.dataset.mk===k).forEach(x=>{x.outerHTML=mnemoBox(k,t)})}
+ACT.mnedit=a=>{const el=a.closest('.mnemo');MNEDIT=el.dataset.mk;redrawMnemo(el);const ta=$$('.mnemo textarea')[0];ta&&ta.focus()};
+ACT.mncancel=a=>{MNEDIT=null;redrawMnemo(a.closest('.mnemo'))};
+ACT.mnsave=a=>{const el=a.closest('.mnemo'),k=el.dataset.mk,v=el.querySelector('textarea').value.trim();MNEDIT=null;
+  if(!v||v===(MNEMO[k]||''))delete S.mnemo[k];else S.mnemo[k]=v;save();redrawMnemo(el);toast('Memóriakapocs elmentve.')};
+ACT.mnreset=a=>{const el=a.closest('.mnemo');MNEDIT=null;delete S.mnemo[el.dataset.mk];save();redrawMnemo(el)};
 
 /* eredmény */
 function rFinish(){const s=SES;const keys=Object.keys(s.first),good=keys.filter(k=>s.first[k]).length,pct=keys.length?Math.round(good/keys.length*100):0;const mist=[...s.mistakes.values()];
@@ -651,11 +858,50 @@ ACT.dltpl=()=>{try{const u=URL.createObjectURL(new Blob(['\ufeff'+TEMPLATE],{typ
 /* ---------- beállítások ---------- */
 function switchRow(key,label){return`<div class="row mt" style="justify-content:space-between;flex-wrap:nowrap"><span>${label}</span><label class="switch"><input type="checkbox" data-act="sw" data-key="${key}" ${S.settings[key]?'checked':''}><span></span></label></div>`}
 ACT.sw=a=>{S.settings[a.dataset.key]=!S.settings[a.dataset.key];save();route()};
+function voiceCardHTML(){const st=S.settings,srv=useServer(),d=st.dialect||'any',g=st.gender||'any';
+  const engine=SRV.available&&SRV.voices.length?`<label class="f">Hangforrás</label><div class="chips"><span class="chip ${!srv?'on':''}" data-act="vset" data-key="engine" data-val="browser">💻 Böngésző hangja</span><span class="chip ${srv?'on':''}" data-act="vset" data-key="engine" data-val="server">🖥️ Szerver hang</span></div>`:'';
+  const pool=srv?SRV.voices.map(v=>({lang:v.lang,name:'',g:v.gender})):VOICES.map(v=>({lang:vDial(v),g:vGender(v)}));
+  const nD=x=>x==='any'?pool.length:pool.filter(v=>v.lang===x).length,nG=x=>pool.filter(v=>(d==='any'||v.lang===d)&&(x==='any'||v.g===x)).length;
+  const chip=(key,val,label,n,on)=>`<span class="chip ${on?'on':''} ${n?'':'off'}" data-act="vset" data-key="${key}" data-val="${val}">${label}${val!=='any'?` <span class="small">· ${n}</span>`:''}</span>`;
+  const filters=`<label class="f">Kiejtés</label><div class="chips">${DIALECTS.map(([k,l,fl])=>chip('dialect',k,fl+' '+l,nD(k),d===k)).join('')}</div>
+   <label class="f">Hang</label><div class="chips">${GENDERS.map(([k,l])=>chip('gender',k,l,nG(k),g===k)).join('')}</div>`;
+  let pick='';
+  if(srv){const vs=SRV.voices.filter(v=>(d==='any'||v.lang===d)&&(g==='any'||v.gender===g)),cur=srvVoice();
+    pick=vs.length?`<select class="t mt" id="srvvoice">${vs.map(v=>`<option value="${esc(v.id)}" ${v.id===cur?'selected':''}>${dFlag(v.lang)} ${gIcon(v.gender)} ${esc(v.label)}</option>`).join('')}</select>`:`<p class="small muted mt">A szerveren nincs ilyen hang – a böngésző hangját használom helyette, vagy válassz más szűrőt.</p>`;
+    pick+=`<p class="small muted">A szerver hangjai minden eszközön ugyanúgy szólnak. Kanadai kiejtés csak a böngésző hangjaival érhető el (pl. iPhone: Amélie, Edge: Sylvie / Antoine).</p>`}
+  else if(VOICES.length){const vs=VOICES.filter(v=>voiceMatch(v,d,g));
+    pick=vs.length?`<select class="t mt" id="voice">${vs.map(v=>`<option value="${esc(v.voiceURI)}" ${frVoice&&v.voiceURI===frVoice.voiceURI?'selected':''}>${dFlag(vDial(v))} ${gIcon(vGender(v))} ${esc(v.name)}</option>`).join('')}</select>`
+      :`<p class="small fb near">Ezen az eszközön nincs ilyen hang, ezért ezt használom: <b>${frVoice?esc(frVoice.name+' ('+frVoice.lang+')'):'–'}</b>. Más hangokat a rendszerbeállításokban telepíthetsz (Windows: Beállítások → Idő és nyelv → Beszéd; iPhone: Kisegítő lehetőségek → Felolvasott tartalom → Hangok), vagy próbáld Edge-ben, ahol sok francia hang van.</p>`;
+    pick+=`<p class="small muted">A hangok eszközönként mások. A kiejtést és a hang nemét megjegyzem, így másik eszközön is hasonlót választok. A ♀ / ♂ jelet a hang nevéből találgatom.</p>`}
+  else pick=`<p class="muted small">${ttsCap?'A böngésző nem kínál francia hangot, ezért a Claude hangját használom.':'Nem találtam francia hangot ezen a böngészőn. Androidon és Windowson a Chrome, iPhone-on a Safari szokott működni; a rendszerbeállításokban francia hang is telepíthető.'}</p>`;
+  const tok=SRV.own?`<p class="small">✅ Saját szerver-token beállítva.</p><button class="btn sm light" data-act="ttstoken" data-clear="1">Token törlése</button>`
+    :SRV.available?`<p class="small">✅ A szerver hangjai engedélyezve vannak a fiókodhoz.</p>`
+    :`<p class="small muted">Ha kaptál tokent a szerver hangjaihoz (tts.airobotika.com), itt add meg. A token csak a szerveren tárolódik, a mentésekbe nem kerül bele.</p><div class="row"><input id="ttstok" class="t" style="flex:1;min-width:160px" autocomplete="off" placeholder="Token"><button class="btn sm" data-act="ttstoken">Mentés</button></div>`;
+  return`<div class="card"><h2>🔊 Felolvasás</h2>${engine}${filters}${pick}
+  <label class="f">Sebesség: <span id="ratev">${st.rate}</span></label><input type="range" id="rate" min="0.5" max="1.2" step="0.05" value="${st.rate}" style="width:100%">
+  <button class="btn ghost mt" data-act="testvoice">▶ Próba</button>${switchRow('autoplay','Automatikus lejátszás')}
+  <details class="mt" data-keep="tts" ${DETOPEN.tts?'open':''}><summary class="small"><b>🖥️ Szerver hangok</b></summary><div class="mt">${tok}</div></details></div>`}
+ACT.vset=a=>{if(a.classList.contains('off')){toast('Ezen az eszközön nincs ilyen hang.');return}const st=S.settings;st[a.dataset.key]=a.dataset.val;
+  if(a.dataset.key!=='engine'){st.voice='';st.serverVoice=''}
+  else{// a másik hangforrásban nincs a szűrőnek megfelelő hang → szűrők visszaállítása
+    const pool=a.dataset.val==='server'?SRV.voices.map(v=>({lang:v.lang,g:v.gender})):VOICES.map(v=>({lang:vDial(v),g:vGender(v)}));
+    if(!pool.some(v=>(st.dialect==='any'||v.lang===st.dialect)&&(st.gender==='any'||v.g===st.gender))){st.dialect='any';st.gender='any'}}
+  save();loadVoices();rSettings();say('Bonjour ! Je parle français.')};
+ACT.ttstoken=async a=>{const token=a.dataset.clear?'':(($('#ttstok')||{}).value||'').trim();if(!a.dataset.clear&&!token){toast('Írd be a tokent.');return}a.disabled=true;
+  try{const r=await fetch('/api/tts/token',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token})});if(r.status===401){toLogin();return}
+    const d=await r.json().catch(()=>({}));if(!r.ok){toast(d.error==='invalid_token'?'Ezt a tokent a szerver nem fogadta el.':'Nem sikerült menteni a tokent.');a.disabled=false;return}
+    await loadTTS();if(token&&SRV.available)S.settings.engine='server';else if(!SRV.available)S.settings.engine='browser';save();rSettings();toast(token?'Szerver hangok bekapcsolva.':'Token törölve.')}
+  catch(e){toast('A szerver most nem érhető el.');a.disabled=false}};
+function mnemoCardHTML(){const n=Object.keys(S.mnemo).length;
+  return`<div class="card"><h2>🧠 Memóriakapcsok</h2>${switchRow('mnemo','Memóriakapcsok mutatása a ragozásnál')}
+  <p class="small muted">Rövid emlékeztetők igeidőkhöz és rendhagyó igékhez (pl. DR & MRS VANDERTRAMP az être-es igékhez). A ✏️ gombbal átírhatod őket a saját szavaiddal – a saját változat a haladásoddal együtt mentődik.</p>
+  ${n?`<div class="row"><span class="small">Saját memóriakapcsaid: <b>${n}</b></span>${CONFIRM==='mnemo'?`<button class="btn sm red" data-act="mnclear">Biztosan törlöd?</button><button class="btn sm light" data-act="cancelc">Mégse</button>`:`<button class="btn sm light" data-act="mnask">Saját kapcsok törlése</button>`}</div>`:''}</div>`}
+ACT.mnask=()=>{CONFIRM='mnemo';rSettings()};
+ACT.mnclear=()=>{S.mnemo={};CONFIRM=null;save();rSettings();toast('Saját memóriakapcsok törölve.')};
 function rSettings(){loadVoices();const st=S.settings;
   app.innerHTML=`${back}<h1 class="mt">⚙️ Beállítások</h1>
-  <div class="card"><h2>🔊 Felolvasás</h2>${VOICES.length?`<label class="f">Francia hang</label><select class="t" id="voice">${VOICES.map(v=>`<option value="${esc(v.voiceURI)}" ${frVoice&&v.voiceURI===frVoice.voiceURI?'selected':''}>${esc(v.name)} (${esc(v.lang)})</option>`).join('')}</select>`:`<p class="muted small">${ttsCap?'A böngésző nem kínál francia hangot, ezért a Claude hangját használom.':'Nem találtam francia hangot ezen a böngészőn. Androidon és Windowson a Chrome, iPhone-on a Safari szokott működni; a rendszerbeállításokban francia hang is telepíthető.'}</p>`}
-  <label class="f">Sebesség: <span id="ratev">${st.rate}</span></label><input type="range" id="rate" min="0.5" max="1.2" step="0.05" value="${st.rate}" style="width:100%">
-  <button class="btn ghost mt" data-act="testvoice">▶ Próba</button>${switchRow('autoplay','Automatikus lejátszás')}</div>
+  ${voiceCardHTML()}
+  ${mnemoCardHTML()}
   <div class="card"><h2>✍️ Ellenőrzés</h2>${switchRow('article','A névelő kötelező (le / la / l\' / un / une)')}<p class="small muted">Bekapcsolva a névelő nélküli válasz csak „majdnem jó”. Ha a névelővel együtt tanulod, a szó nemét is megjegyzed.</p></div>
   <div class="card"><h2>👤 Fiók</h2><div class="row" style="justify-content:space-between"><span>Belépve: <b>${esc(USER)}</b></span><button class="btn sm light" data-act="logout">Kilépés</button></div></div>
   <div class="card"><h2>💌 Meghívók</h2><div id="invbox">${INV?invHTML():'<p class="small muted">Betöltés…</p>'}</div></div>
@@ -663,7 +909,8 @@ function rSettings(){loadVoices();const st=S.settings;
   <div class="row"><button class="btn sm ghost" data-act="copybak">📋 Mentés másolása</button><button class="btn sm ghost" data-act="dlbak">⬇️ Mentés letöltése</button></div>
   <details class="mt"><summary>Mentés visszatöltése</summary><textarea id="bak" class="t mt" rows="4" placeholder="Illeszd be a korábban kimásolt mentést"></textarea><button class="btn sm mt" data-act="loadbak">Visszatöltés</button></details>
   <div class="mt">${CONFIRM==='reset'?`<button class="btn sm red" data-act="resetall">Biztosan törlöd az összes haladást?</button> <button class="btn sm light" data-act="cancelc">Mégse</button>`:`<button class="btn sm light" data-act="askreset">Összes haladás nullázása</button>`}</div></div>`;
-  const v=$('#voice');if(v)v.onchange=()=>{S.settings.voice=v.value;save();loadVoices();say('Bonjour !')};
+  const v=$('#voice');if(v)v.onchange=()=>{S.settings.voice=v.value;save();loadVoices();say('Bonjour ! Je parle français.')};
+  const sv=$('#srvvoice');if(sv)sv.onchange=()=>{S.settings.serverVoice=sv.value;save();say('Bonjour ! Je parle français.')};
   const r=$('#rate');r.oninput=()=>{$('#ratev').textContent=r.value};r.onchange=()=>{S.settings.rate=+r.value;save()};loadInvites()}
 /* meghívók */
 let INV=null;
@@ -721,9 +968,9 @@ setInterval(()=>{if(cloud.retry&&cloud.ready){cloud.retry=false;pushCloud()}},30
 /* ---------- indulás ---------- */
 let S=load();
 loadBaseCached();
-if('speechSynthesis' in window){loadVoices();try{speechSynthesis.onvoiceschanged=loadVoices}catch(e){}}
+if('speechSynthesis' in window){loadVoices();try{speechSynthesis.onvoiceschanged=()=>{loadVoices();if(!SES&&location.hash==='#beallitasok')rSettings()}}catch(e){}}
 route();
-setTimeout(()=>{initCloud();fetchBase()},0);
+setTimeout(()=>{initCloud();fetchBase();loadTTS().then(()=>{if(SRV.available&&!SES&&location.hash==='#beallitasok')rSettings()})},0);
 </script>
 </body>
 </html>

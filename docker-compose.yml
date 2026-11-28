@@ -7,6 +7,9 @@ services:
       - DATA_DIR=/data
       # Used by `make invite` to print full invite links, e.g. https://francia.example.com
       - PUBLIC_URL=${PUBLIC_URL:-}
+      # Optional server voices (Piper, github.com/airobotika/tts). TTS_TOKEN is the shared token for `make tts NAME=… ON=1`.
+      - TTS_URL=${TTS_URL:-https://tts.airobotika.com}
+      - TTS_TOKEN=${TTS_TOKEN:-}
     volumes:
       # Named volume -> survives redeploys, rebuilds and container restarts
       - mon-francais-data:/data

@@ -71,6 +71,37 @@ async function userInvites(u) {
   };
 }
 
+/* ---------- server TTS (optional) ----------
+   Proxies to the Piper service (github.com/airobotika/tts). A user can use it when they have their own token
+   (set in Settings or with `make tts NAME=… TOKEN=…`) or when the admin turned on the shared TTS_TOKEN for them
+   (`make tts NAME=… ON=1`). Tokens stay on the server; the browser only gets audio. */
+const TTS_URL = (process.env.TTS_URL || 'https://tts.airobotika.com').replace(/\/+$/, '');
+const TTS_TOKEN = process.env.TTS_TOKEN || '';
+const TTS_MAX_TEXT = 300;
+const ttsTokenOf = acc => (acc && acc.tts && (acc.tts.token || (acc.tts.enabled && TTS_TOKEN))) || '';
+const voiceCache = new Map(); // token -> { at, voices }
+async function ttsVoices(token, { fresh = false } = {}) {
+  const c = voiceCache.get(token);
+  if (!fresh && c && Date.now() - c.at < 10 * 60e3) return c.voices;
+  const r = await fetch(`${TTS_URL}/voices`, { headers: { Authorization: `Bearer ${token}` }, redirect: 'manual', signal: AbortSignal.timeout(8000) });
+  if (r.status === 401 || r.status === 403) throw httpError(400, 'invalid_token');
+  if (!r.ok) throw httpError(502, 'tts_unavailable');
+  const d = await r.json().catch(() => { throw httpError(502, 'tts_unavailable'); });
+  const details = Array.isArray(d.details) ? d.details : (d.voices || []).map(n => ({ id: String(n).replace(/\.onnx$/, ''), lang: '', gender: '', label: String(n) }));
+  const voices = details.filter(v => /^fr/i.test(v.lang || v.id)).map(v => ({
+    id: String(v.id), lang: String(v.lang || '').replace('_', '-'), gender: v.gender === 'f' || v.gender === 'm' ? v.gender : '', label: String(v.label || v.id),
+  }));
+  voiceCache.set(token, { at: Date.now(), voices });
+  return voices;
+}
+const ttsUse = new Map(); // username -> { n, reset }: max 600 syntheses per 10 minutes
+function ttsLimited(u) {
+  const now = Date.now(); let a = ttsUse.get(u);
+  if (!a || a.reset < now) { a = { n: 0, reset: now + 10 * 60e3 }; ttsUse.set(u, a); }
+  if (++a.n > 600) throw httpError(429, 'too_many_requests');
+}
+setInterval(() => { const now = Date.now(); for (const [k, v] of ttsUse) if (v.reset < now) ttsUse.delete(k); }, 60e3).unref();
+
 let registering = Promise.resolve(); // serialize registrations so an invite can't be used twice
 
 const api = {
@@ -154,6 +185,46 @@ const api = {
   async 'GET /api/dictionary'(req, res) {
     if (!(await currentUser(req))) return json(res, 401, { error: 'unauthenticated' });
     send(res, 200, await fsp.readFile(BASE_DICTIONARY), { 'Content-Type': 'text/csv; charset=utf-8' });
+  },
+
+  async 'GET /api/tts/status'(req, res) {
+    const u = await currentUser(req);
+    if (!u) return json(res, 401, { error: 'unauthenticated' });
+    const acc = await store.getUser(u);
+    const token = ttsTokenOf(acc), own = !!(acc && acc.tts && acc.tts.token);
+    if (!token) return json(res, 200, { available: false, own: false, voices: [] });
+    try { const voices = await ttsVoices(token); json(res, 200, { available: voices.length > 0, own, voices }); }
+    catch (e) { json(res, 200, { available: false, own, voices: [], error: e.expose ? e.message : 'tts_unavailable' }); }
+  },
+
+  // GET so the browser can cache the audio (same text + voice + speed = same file).
+  async 'GET /api/tts'(req, res, url) {
+    const u = await currentUser(req);
+    if (!u) return json(res, 401, { error: 'unauthenticated' });
+    const token = ttsTokenOf(await store.getUser(u));
+    if (!token) return json(res, 403, { error: 'tts_not_enabled' });
+    const text = String(url.searchParams.get('text') || '').trim();
+    if (!text || text.length > TTS_MAX_TEXT) throw httpError(400, 'bad_text');
+    const rate = Math.min(1.5, Math.max(0.4, +url.searchParams.get('rate') || 1));
+    ttsLimited(u);
+    const r = await fetch(`${TTS_URL}/synthesize`, {
+      method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(30000),
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ text, voice: String(url.searchParams.get('voice') || ''), rate }),
+    }).catch(() => { throw httpError(502, 'tts_unavailable'); });
+    if (!r.ok) throw httpError(r.status === 401 || r.status === 403 ? 403 : 502, r.status === 401 || r.status === 403 ? 'invalid_token' : 'tts_failed');
+    send(res, 200, Buffer.from(await r.arrayBuffer()), { 'Content-Type': r.headers.get('content-type') || 'audio/wav', 'Cache-Control': 'private, max-age=2592000' });
+  },
+
+  // The user's own TTS token (checked against the TTS service first). Empty token removes it.
+  async 'POST /api/tts/token'(req, res) {
+    const u = await currentUser(req);
+    if (!u) return json(res, 401, { error: 'unauthenticated' });
+    const token = String((await readBody(req)).token || '').trim();
+    if (token.length > 200 || /\s/.test(token)) throw httpError(400, 'invalid_token');
+    if (token) await ttsVoices(token, { fresh: true });
+    await store.setTts(u, { token });
+    json(res, 200, { ok: true });
   },
 
   async 'PUT /api/state'(req, res) {
