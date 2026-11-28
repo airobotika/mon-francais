@@ -504,7 +504,7 @@ function streak(){let n=0;const d=new Date();if(!S.stats.days[today()])d.setDate
 /* ---------- felolvasás ----------
    Alapból a böngésző (Web Speech API) hangjai; ha a szerveren van TTS-token (lásd /api/tts/status), a szerver Piper-hangjai is választhatók.
    A választott böngészőhang eszközfüggő (voiceURI), ezért a tájszólás + nem szűrő is mentődik: másik eszközön ez alapján választunk. */
-let VOICES=[],OTHERV=[],frVoice=null,ttsCap=null,SRV={available:false,voices:[]};
+let VOICES=[],frVoice=null,ttsCap=null,SRV={available:false,voices:[]};
 const DIALECTS=[['any','Bármelyik','🌐'],['fr-FR','Franciaország','🇫🇷'],['fr-CA','Kanada (Québec)','🇨🇦'],['fr-BE','Belgium','🇧🇪'],['fr-CH','Svájc','🇨🇭']];
 const GENDERS=[['any','Bármelyik'],['f','♀ Női'],['m','♂ Férfi']];
 const FEMV=/am[ée]lie|audrey|aur[ée]lie|marie|denise|julie|sylvie|ariane|charline|virginie|elsa|hortense|c[ée]line|chantal|caroline|\blea\b|léa|h[ée]l[èe]ne|fran[çc]oise|vivienne|[ée]lo[iï]se|brigitte|coralie|jacqueline|jos[ée]phine|yvette|in[èe]s|amandine|\baude\b|pauline|jeanne|louise|manon|chlo[ée]|camille|juliette|female|femme|siwis|jessica/i;
@@ -516,14 +516,11 @@ const dFlag=d=>(DIALECTS.find(x=>x[0]===d)||[0,0,'🌐'])[2];
 function voiceMatch(v,d,g){return(d==='any'||vDial(v)===d)&&(g==='any'||vGender(v)===g)}
 function rankVoice(vs,d){const sc=v=>(vDial(v)===(d&&d!=='any'?d:'fr-FR')?10:0)+(/google|premium|enhanced|natural|neural|online/i.test(v.name)?5:0)+(vGender(v)?2:0)+(v.localService===false?0:1);return vs.slice().sort((a,b)=>sc(b)-sc(a))[0]||null}
 function pickVoice(){const st=S.settings,d=st.dialect||'any',g=st.gender||'any';
-  const chosen=st.voice&&(VOICES.find(v=>v.voiceURI===st.voice)||OTHERV.find(v=>v.voiceURI===st.voice));if(chosen)return chosen;
+  const chosen=VOICES.find(v=>v.voiceURI===st.voice);if(chosen)return chosen;
   return rankVoice(VOICES.filter(v=>voiceMatch(v,d,g)),d)||rankVoice(VOICES.filter(v=>voiceMatch(v,d,'any')),d)||rankVoice(VOICES,d)}
-function loadVoices(){if(!('speechSynthesis' in window))return;try{const all=speechSynthesis.getVoices();VOICES=all.filter(v=>/^fr/i.test(v.lang));
-  OTHERV=all.filter(v=>!/^fr/i.test(v.lang)).sort((a,b)=>String(a.lang).localeCompare(b.lang)||a.name.localeCompare(b.name));frVoice=pickVoice()}catch(e){}}
-// SRV.voices: francia szerverhangok; SRV.other: a többi (csak kifejezett választásra, a fejléc hangválasztójából).
-const srvAll=()=>SRV.voices.concat(SRV.other||[]);
-const useServer=()=>S.settings.engine==='server'&&SRV.available&&srvAll().length>0;
-function srvVoice(){const st=S.settings,vs=SRV.voices;const v=srvAll().find(x=>x.id===st.serverVoice)||vs.find(x=>(st.gender==='any'||x.gender===st.gender)&&(st.dialect==='any'||x.lang===st.dialect))||vs[0]||srvAll()[0];return v?v.id:''}
+function loadVoices(){if(!('speechSynthesis' in window))return;try{VOICES=speechSynthesis.getVoices().filter(v=>/^fr/i.test(v.lang));frVoice=pickVoice()}catch(e){}}
+const useServer=()=>S.settings.engine==='server'&&SRV.available&&SRV.voices.length>0;
+function srvVoice(){const st=S.settings,vs=SRV.voices;const v=vs.find(x=>x.id===st.serverVoice)||vs.find(x=>(st.gender==='any'||x.gender===st.gender)&&(st.dialect==='any'||x.lang===st.dialect))||vs[0];return v?v.id:''}
 // TTSP: a szerverhang-állapot lekérése; amíg nem jött meg, a szerver hangot választók nem kapnak böngészőhangot helyette.
 let TTSP=null,SRVLOADED=false;
 function loadTTS(){TTSP=(async()=>{try{const r=await fetch('/api/tts/status',{cache:'no-store'});if(r.ok)SRV=await r.json()}catch(e){}SRVLOADED=true})();return TTSP}
@@ -557,7 +554,7 @@ function speak1(text,slow,gen){return new Promise(done=>{if(gen!==SPKGEN)return 
   let fin=false,guard=0;const end=()=>{if(!fin){fin=true;clearTimeout(guard);done()}};const arm=ms=>{clearTimeout(guard);guard=setTimeout(end,ms)};arm(4000+text.length*180);
   const rate=slow?Math.max(.4,S.settings.rate*.6):S.settings.rate;
   const browser=()=>{if(gen!==SPKGEN)return end();
-    if('speechSynthesis' in window&&(frVoice||!ttsCap)){try{const u=new SpeechSynthesisUtterance(text);u.lang=frVoice&&/^fr/i.test(frVoice.lang)?frVoice.lang:'fr-FR';if(frVoice)u.voice=frVoice;u.rate=rate;UTT.add(u);u.onend=u.onerror=()=>{UTT.delete(u);end()};speechSynthesis.speak(u);return}catch(e){}}
+    if('speechSynthesis' in window&&(frVoice||!ttsCap)){try{const u=new SpeechSynthesisUtterance(text);u.lang=frVoice?frVoice.lang:'fr-FR';if(frVoice)u.voice=frVoice;u.rate=rate;UTT.add(u);u.onend=u.onerror=()=>{UTT.delete(u);end()};speechSynthesis.speak(u);return}catch(e){}}
     if(ttsCap){ttsCap.speak(text,{language:'fr',rate:slow?.7:Math.min(1.5,Math.max(.7,S.settings.rate))}).then(end,end);return}
     toast('Ezen az eszközön nem érhető el francia felolvasás.');end()};
   // Szerver hang: böngészőhangra csak akkor váltunk, ha a szerver hang biztosan nem szólal meg (letöltési hiba, tiltott lejátszás).
@@ -583,14 +580,11 @@ async function sayAll(list,onStep){speechStop();const gen=SPKGEN;
   if(gen===SPKGEN&&onStep)onStep(-1)}
 function speechStop(){SPKGEN++;try{speechSynthesis.cancel()}catch(e){}UTT.clear();if(AUD){try{AUD.pause()}catch(e){}AUD=null}try{ttsCap&&ttsCap.stop()}catch(e){}}
 let unlocked=false;function unlockSpeech(){if(unlocked)return;unlocked=true;try{const u=new SpeechSynthesisUtterance(' ');u.volume=0;speechSynthesis.speak(u)}catch(e){}}
-// Gyors hangváltó a fejlécben (minden oldalon): az összes böngésző- és szerverhang egy listában, a franciák elöl.
-// Más nyelvű hang is választható (pl. a többnyelvű „Multilingual” hangok franciául is jól beszélnek).
+// Gyors hangváltó a fejlécben (minden oldalon): az összes francia böngésző- és szerverhang egy listában.
 function voiceSel(){let h='';const srv=useServer();
   for(const [d,l,fl] of [...DIALECTS.slice(1),['other','Egyéb','🌐']]){const vs=VOICES.filter(v=>d==='other'?!DIALECTS.some(x=>x[0]===vDial(v)):vDial(v)===d);
     if(vs.length)h+=`<optgroup label="${fl} ${l}">${vs.map(v=>`<option value="b:${esc(v.voiceURI)}" ${!srv&&frVoice===v?'selected':''}>${gIcon(vGender(v))} ${esc(v.name)}</option>`).join('')}</optgroup>`}
   if(SRV.available&&SRV.voices.length)h+=`<optgroup label="🖥️ Szerver hangok">${SRV.voices.map(v=>`<option value="s:${esc(v.id)}" ${srv&&srvVoice()===v.id?'selected':''}>${dFlag(v.lang)} ${gIcon(v.gender)} ${esc(v.label)}</option>`).join('')}</optgroup>`;
-  if(OTHERV.length)h+=`<optgroup label="🌍 Más nyelvű hangok">${OTHERV.map(v=>`<option value="b:${esc(v.voiceURI)}" ${!srv&&frVoice===v?'selected':''}>${esc(v.name)} · ${esc(v.lang)}</option>`).join('')}</optgroup>`;
-  if(SRV.available&&(SRV.other||[]).length)h+=`<optgroup label="🖥️ Szerver – más nyelvű hangok">${SRV.other.map(v=>`<option value="s:${esc(v.id)}" ${srv&&srvVoice()===v.id?'selected':''}>${gIcon(v.gender)} ${esc(v.label)} · ${esc(v.lang)}</option>`).join('')}</optgroup>`;
   return h?`<label class="vsel" title="Hang"><span aria-hidden="true">🗣️</span><select class="t" data-voicesel aria-label="Hang">${h}</select></label>`:''}
 function hdrVoice(){const el=$('#hvoice');if(el)el.innerHTML=voiceSel()}
 document.addEventListener('change',e=>{const el=e.target;if(!el.matches||!el.matches('[data-voicesel]'))return;const v=el.value,st=S.settings;
