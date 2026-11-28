@@ -741,7 +741,7 @@ function checkForm(user,alts){const u=ansNorm(user);if(!u)return'bad';const keys
   if(cands.some(x=>keys.includes(x)))return'ok';if(cands.some(x=>keys.some(k=>deacc(k)===deacc(x))))return'near';return'bad'}
 ACT.checkc=()=>{const it=cur();if(SES.answered){next();return}const forms=it.c[it.tense];let worst='ok';
   $$('table.conj tr[data-k]').forEach(tr=>{const k=+tr.dataset.k,inp=tr.querySelector('input');const r=checkForm(inp.value,forms[k]);tr.className=r;inp.readOnly=true;
-    if(r!=='ok')tr.querySelector('.corr').textContent='✔ '+fullFormT(it.tense,k,forms[k][0],it.c.impers);tr.querySelector('.speak').classList.remove('hide');
+    if(r!=='ok')tr.querySelector('.corr').textContent='✔ '+forms[k][0];tr.querySelector('.speak').classList.remove('hide');
     if(r==='bad')worst='bad';else if(r==='near'&&worst==='ok')worst='near'});
   answer(worst);$('#checkc').classList.add('hide');
   $('#fb').innerHTML=`<div class="fb ${worst}"><h3>${worst==='ok'?pick(OKMSG):worst==='near'?'Majdnem! Figyelj az ékezetekre. 🧐':'Nézd meg a javításokat, és mondd ki hangosan!'}</h3>
