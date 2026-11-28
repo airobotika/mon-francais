@@ -563,7 +563,7 @@ function srvFail(why){if(srvWarned)return;srvWarned=true;
 const srvRate=slow=>(slow?Math.max(.5,S.settings.rate*.7):S.settings.rate).toFixed(2);
 // Egy szöveg felolvasása; a Promise a lejátszás végén teljesül (így több alak sorban is lejátszható).
 function speak1(text,slow,gen){return new Promise(done=>{if(gen!==SPKGEN)return done();
-  let fin=false,guard=0;const end=()=>{if(!fin){fin=true;clearTimeout(guard);done()}};const arm=ms=>{clearTimeout(guard);guard=setTimeout(end,ms)};arm(4000+text.length*180);
+  let fin=false,guard=0;const end=()=>{if(!fin){fin=true;clearTimeout(guard);SPKEND.delete(end);done()}};SPKEND.add(end);const arm=ms=>{clearTimeout(guard);guard=setTimeout(end,ms)};arm(4000+text.length*180);
   const rate=slow?Math.max(.4,S.settings.rate*.6):S.settings.rate;
   const browser=()=>{if(gen!==SPKGEN)return end();
     if('speechSynthesis' in window&&(frVoice||!ttsCap)){try{const u=new SpeechSynthesisUtterance(text);u.lang=frVoice?frVoice.lang:'fr-FR';if(frVoice)u.voice=frVoice;u.rate=rate;UTT.add(u);u.onend=u.onerror=()=>{UTT.delete(u);end()};speechSynthesis.speak(u);return}catch(e){}}
@@ -584,13 +584,17 @@ function speak1(text,slow,gen){return new Promise(done=>{if(gen!==SPKGEN)return 
   // Szerver hangot választott, de még nem tudjuk, elérhető-e: megvárjuk (legfeljebb 4 mp), nem szólunk közben böngészőhangon.
   if(S.settings.engine==='server'&&!SRVLOADED){arm(8000+text.length*180);Promise.race([TTSP||loadTTS(),new Promise(r=>setTimeout(r,4000))]).then(go)}
   else go()})}
-function say(text,slow){text=String(text||'').trim();if(!text)return Promise.resolve();speechStop();return speak1(text,!!slow,SPKGEN)}
+// SPKEND: a még szóló felolvasások lezárói – megállításkor azonnal teljesülnek (a szerverhang szüneteltetése nem ad „ended” eseményt).
+// SAYP: a legutóbbi say() ígérete; speechIdle() akkor teljesül, ha már semmi nem szól (közben indított újrajátszást is kivár).
+const SPKEND=new Set();let SAYP=Promise.resolve();
+function say(text,slow){text=String(text||'').trim();if(!text)return Promise.resolve();speechStop();return SAYP=speak1(text,!!slow,SPKGEN)}
+async function speechIdle(){let p;do{p=SAYP;await p}while(p!==SAYP)}
 // Több alak egymás után; onStep(i) jelzi, melyik szól éppen (-1 = vége). Szerver hangnál előre letöltjük az összeset.
 async function sayAll(list,onStep,slow){speechStop();const gen=SPKGEN;slow=!!slow;
   if(useServer())list.slice(0,40).forEach(t=>srvAudio(t,srvRate(slow)).catch(()=>{}));
   for(let i=0;i<list.length&&gen===SPKGEN;i++){onStep&&onStep(i);if(useServer()&&list[i+40])srvAudio(list[i+40],srvRate(slow)).catch(()=>{});await speak1(list[i],slow,gen);if(gen===SPKGEN)await new Promise(r=>setTimeout(r,280))}
   if(gen===SPKGEN&&onStep)onStep(-1)}
-function speechStop(){SPKGEN++;try{speechSynthesis.cancel()}catch(e){}UTT.clear();if(AUD){try{AUD.pause()}catch(e){}AUD=null}try{ttsCap&&ttsCap.stop()}catch(e){}}
+function speechStop(){SPKGEN++;[...SPKEND].forEach(f=>f());try{speechSynthesis.cancel()}catch(e){}UTT.clear();if(AUD){try{AUD.pause()}catch(e){}AUD=null}try{ttsCap&&ttsCap.stop()}catch(e){}}
 let unlocked=false;function unlockSpeech(){if(unlocked)return;unlocked=true;try{const u=new SpeechSynthesisUtterance(' ');u.volume=0;speechSynthesis.speak(u)}catch(e){}}
 // Gyors hangváltó a fejlécben (minden oldalon): az összes francia böngésző- és szerverhang egy listában.
 function voiceSel(){let h='';const srv=useServer();
@@ -806,7 +810,8 @@ function rQuiz(){const it=cur();if(!it.opts){const dir=it.d=Math.random()<.5?'fr
   if(fr&&S.settings.autoplay)setTimeout(()=>say(speakText(it.w.fr)),250)}
 ACT.opt=a=>{if(SES.answered)return;const it=cur();const ok=it.opts[+a.dataset.i].id===it.w.id;answer(ok?'ok':'bad');
   $$('.opt').forEach((b,i)=>{if(it.opts[i].id===it.w.id)b.classList.add('ok');else if(b===a)b.classList.add('bad')});say(speakText(it.w.fr));
-  if(ok)setTimeout(()=>{if(SES&&SES.answered&&cur()===it)next()},1000);
+  // Jó válasznál csak akkor lépünk tovább, ha a szó végig elhangzott (a 🔊 újrajátszást is kivárjuk), de legalább 1 mp után, plusz egy rövid szünet.
+  if(ok)Promise.all([speechIdle(),new Promise(r=>setTimeout(r,1000))]).then(()=>setTimeout(()=>{if(SES&&SES.answered&&cur()===it)next()},350));
   else{$('#fb').innerHTML=`<div class="fb bad"><b>${esc(it.w.fr)}</b> = ${esc(it.w.hu)}<button class="btn block mt" data-act="next" id="nextBtn">Tovább ⏎</button></div>`;$('#nextBtn').focus()}};
 
 /* diktálás + írás */
