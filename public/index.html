@@ -110,6 +110,11 @@ table.conj tr.playing td{background:var(--blue-soft)}
  #hvoice .vsel{position:relative;width:38px;height:38px;flex:none;border-radius:12px;background:var(--card);box-shadow:var(--shadow);justify-content:center;font-size:19px}
  #hvoice{flex:none}#hvoice select{position:absolute;inset:0;width:100%;max-width:none;height:100%;opacity:0;cursor:pointer}}
 @media (max-width:360px){.brand{font-size:17px;gap:6px}}
+.rdtext{font-size:17px;line-height:1.5;resize:vertical;min-height:140px}
+.rdsents{margin-top:12px;line-height:1.7;font-size:17px}
+.rdsents span{cursor:pointer;border-radius:6px;padding:1px 2px}
+.rdsents span:hover{background:#f3eee4}
+.rdsents span.playing{background:var(--blue-soft);color:var(--blue)}
 .mnemo{background:#f3f0ff;border-radius:12px;padding:10px 12px;margin-top:10px;font-size:14.5px}
 .mnemo.empty{background:none;padding:0}
 .mnemo .mtext{margin-top:4px}
@@ -574,9 +579,9 @@ function speak1(text,slow,gen){return new Promise(done=>{if(gen!==SPKGEN)return 
   else go()})}
 function say(text,slow){text=String(text||'').trim();if(!text)return Promise.resolve();speechStop();return speak1(text,!!slow,SPKGEN)}
 // Több alak egymás után; onStep(i) jelzi, melyik szól éppen (-1 = vége). Szerver hangnál előre letöltjük az összeset.
-async function sayAll(list,onStep){speechStop();const gen=SPKGEN;
-  if(useServer())list.forEach(t=>srvAudio(t,srvRate(false)).catch(()=>{}));
-  for(let i=0;i<list.length&&gen===SPKGEN;i++){onStep&&onStep(i);await speak1(list[i],false,gen);if(gen===SPKGEN)await new Promise(r=>setTimeout(r,280))}
+async function sayAll(list,onStep,slow){speechStop();const gen=SPKGEN;slow=!!slow;
+  if(useServer())list.slice(0,40).forEach(t=>srvAudio(t,srvRate(slow)).catch(()=>{}));
+  for(let i=0;i<list.length&&gen===SPKGEN;i++){onStep&&onStep(i);if(useServer()&&list[i+40])srvAudio(list[i+40],srvRate(slow)).catch(()=>{});await speak1(list[i],slow,gen);if(gen===SPKGEN)await new Promise(r=>setTimeout(r,280))}
   if(gen===SPKGEN&&onStep)onStep(-1)}
 function speechStop(){SPKGEN++;try{speechSynthesis.cancel()}catch(e){}UTT.clear();if(AUD){try{AUD.pause()}catch(e){}AUD=null}try{ttsCap&&ttsCap.stop()}catch(e){}}
 let unlocked=false;function unlockSpeech(){if(unlocked)return;unlocked=true;try{const u=new SpeechSynthesisUtterance(' ');u.volume=0;speechSynthesis.speak(u)}catch(e){}}
@@ -596,7 +601,7 @@ document.addEventListener('change',e=>{const el=e.target;if(!el.matches||!el.mat
 const ACC=['é','è','ê','ë','à','â','ç','î','ï','ô','û','ù','ü','œ',"'",'-'];
 const accentBar=()=>`<div class="accents">${ACC.map(c=>`<button type="button" tabindex="-1" data-ch="${esc(c)}">${esc(c)}</button>`).join('')}</div>`;
 let lastInput=null;
-document.addEventListener('focusin',e=>{if(e.target.matches&&e.target.matches('input.t'))lastInput=e.target});
+document.addEventListener('focusin',e=>{if(e.target.matches&&e.target.matches('input.t,textarea.t'))lastInput=e.target});
 document.addEventListener('pointerdown',e=>{const b=e.target.closest('[data-ch]');if(!b)return;e.preventDefault();const el=lastInput&&document.contains(lastInput)?lastInput:$('#ans')||$('input.ci');if(!el||el.readOnly)return;const s=el.selectionStart??el.value.length,en=el.selectionEnd??s;el.setRangeText(b.dataset.ch,s,en,'end');el.focus()});
 const INP='autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" lang="fr"';
 
@@ -610,7 +615,7 @@ const MODES={
 };
 let SES=null,IMP=null,OPEN=null,CONFIRM=null;
 function route(){const h=location.hash.replace('#','');speechStop();hdrVoice();if(SES&&SES.mode!==h)SES=null;window.scrollTo(0,0);
-  if(h==='szavak')return rLists();if(h==='beallitasok')return rSettings();
+  if(h==='szavak')return rLists();if(h==='felolvaso')return rReader();if(h==='beallitasok')return rSettings();
   if(MODES[h])return SES?renderItem():(h==='ragozas'?rConjSetup():rSetup(h));
   rHome()}
 window.addEventListener('hashchange',()=>{CONFIRM=null;route()});
@@ -640,9 +645,34 @@ const SRC=[['smart','Okos (esedékes + új)'],['hard','Nehéz szavak'],['random'
 function rHome(){const words=activeWords();const learned=words.filter(w=>maxBox(w)>=4).length;const hard=hardWords(words).slice(0,5);
   app.innerHTML=`<h1>Bonjour ! 👋</h1><p class="muted">Mit gyakorolunk ma? Napi 10 perc többet ér, mint heti egy óra.</p>
   <div class="stats"><div class="stat"><b>🔥 ${streak()}</b><span>napos sorozat</span></div><div class="stat"><b>${S.stats.days[today()]||0}</b><span>válasz ma</span></div><div class="stat"><b>${words.length}</b><span>aktív szó</span></div><div class="stat"><b>⭐ ${learned}</b><span>megtanult szó</span></div></div>
-  <div class="grid">${Object.entries(MODES).map(([k,M])=>{const d=M.skill==='conj'?conjDue():dueCount(M.skill,words);return`<a class="mode" href="#${k}">${d?`<span class="badge" title="esedékes ismétlés">${d}</span>`:''}<span class="ic">${M.ic}</span><b>${M.title}</b><span>${M.desc}</span></a>`}).join('')}<a class="mode" href="#szavak"><span class="ic">📚</span><b>Szólisták</b><span>CSV feltöltés, szavak</span></a></div>
+  <div class="grid">${Object.entries(MODES).map(([k,M])=>{const d=M.skill==='conj'?conjDue():dueCount(M.skill,words);return`<a class="mode" href="#${k}">${d?`<span class="badge" title="esedékes ismétlés">${d}</span>`:''}<span class="ic">${M.ic}</span><b>${M.title}</b><span>${M.desc}</span></a>`}).join('')}<a class="mode" href="#felolvaso"><span class="ic">📖</span><b>Felolvasó</b><span>Bármilyen francia szöveg</span></a><a class="mode" href="#szavak"><span class="ic">📚</span><b>Szólisták</b><span>CSV feltöltés, szavak</span></a></div>
   <div class="card mt">${listChips()}</div>
   ${hard.length?`<div class="card"><h3>😬 A legnehezebb szavaid</h3><table class="words">${hard.map(w=>`<tr><td><b>${esc(w.fr)}</b></td><td>${esc(w.hu)}</td><td style="text-align:right"><button class="btn sm light" data-act="sayw" data-t="${esc(speakText(w.fr))}">🔊</button></td></tr>`).join('')}</table><p class="small muted mt">Tipp: gyakorlásnál válaszd a „Nehéz szavak” lehetőséget.</p></div>`:''}`}
+
+/* ---------- felolvasó ----------
+   Tetszőleges francia szöveg felolvasása mondatonként (a szerver hang egyszerre legfeljebb 300 karaktert fogad,
+   a böngészőhang pedig hosszú szövegnél néha elakad). A szöveg az oldal elhagyása után is megmarad (sessionStorage). */
+const RD_MAX=5000;
+let RDTXT=(()=>{try{return sessionStorage.getItem('mf-reader')||''}catch(e){return''}})();
+function rdSave(){try{sessionStorage.setItem('mf-reader',RDTXT)}catch(e){}}
+// Mondatokra bontás; a túl hosszú mondatot vesszőnél, végső esetben szóközönél vágjuk (≤ 250 karakter).
+function rdSplit(text){const out=[];
+  const parts=String(text).replace(/\r/g,'').split(/\n+|(?<=[.!?…;:])(?<!\b(?:[A-Z]|Mme|Mlle|Mr|Dr|St|Ste)\.)\s+(?=[^\s»])/).map(x=>x.replace(/\s+/g,' ').trim()).filter(x=>/[\p{L}\d]/u.test(x));
+  for(let p of parts){while(p.length>250){let cut=p.lastIndexOf(', ',250);if(cut<80)cut=p.lastIndexOf(' ',250);if(cut<1)cut=250;out.push(p.slice(0,cut+1).trim());p=p.slice(cut+1).trim()}if(p)out.push(p)}
+  return out}
+function rReader(){
+  app.innerHTML=`${back}<h1 class="mt">📖 Felolvasó</h1><p class="muted">Írj vagy másolj be bármilyen francia szöveget, és felolvasom. Egy mondatra koppintva csak azt hallod.</p>
+  <div class="card"><textarea id="rdtext" class="t rdtext" rows="6" maxlength="${RD_MAX}" lang="fr" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Bonjour ! Je m'appelle Anna et j'apprends le français.">${esc(RDTXT)}</textarea>${accentBar()}
+  <div class="row mt"><button class="btn" data-act="rdplay">▶ Felolvasás</button><button class="btn ghost" data-act="rdplay" data-slow="1">🐢 Lassan</button><button class="btn light" data-act="rdstop">⏹ Állj</button><span class="small muted" id="rdcount"></span></div>
+  <div class="rdsents" id="rdsents"></div></div>`;
+  const ta=$('#rdtext');ta.oninput=()=>{RDTXT=ta.value;rdSave();rdCount()};rdCount()}
+function rdCount(){const el=$('#rdcount');if(el)el.textContent=RDTXT.length>RD_MAX*.8?`${RDTXT.length} / ${RD_MAX}`:''}
+ACT.rdplay=a=>{const list=rdSplit(RDTXT);if(!list.length){toast('Írj be egy francia szöveget.');$('#rdtext').focus();return}
+  const box=$('#rdsents');box.innerHTML=list.map((t,i)=>`<span data-act="rdone" data-i="${i}">${esc(t)}</span>`).join(' ');
+  const spans=[...box.children],slow=!!a.dataset.slow;
+  sayAll(list,i=>{spans.forEach((x,j)=>x.classList.toggle('playing',j===i))},slow)};
+ACT.rdone=a=>{const box=$('#rdsents');[...box.children].forEach(x=>x.classList.toggle('playing',x===a));say(a.textContent).then(()=>a.classList.remove('playing'))};
+ACT.rdstop=()=>{speechStop();$$('#rdsents span').forEach(x=>x.classList.remove('playing'))};
 
 /* ---------- gyakorlás: beállítás ---------- */
 function rSetup(mode){const M=MODES[mode],st=S.settings,words=activeWords();
