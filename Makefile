@@ -81,6 +81,7 @@ delete-user: ## Delete a user (keeps data)  NAME=... [PURGE=1 deletes data too]
 	@$(CLI) delete-user "$(NAME)" $(if $(PURGE),--purge)
 
 tts: ## Server TTS for a user  NAME=... ON=1|0 (shared TTS_TOKEN) or TOKEN=... (own) or CLEAR=1
+	@$(if $(NAME),,echo 'usage: make tts NAME=<user> ON=1   (ON=0 turns it off, TOKEN=<token> sets their own, CLEAR=1 removes it)' >&2; exit 1)
 	@$(CLI) tts "$(NAME)" $(if $(TOKEN),token "$(TOKEN)",$(if $(CLEAR),clear,$(if $(filter 0,$(ON)),off,$(if $(ON),on,show))))
 
 import-legacy: ## Give old single-user data to a user NAME=... [FORCE=1]
