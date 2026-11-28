@@ -645,7 +645,7 @@ const SRC=[['smart','Okos (esedékes + új)'],['hard','Nehéz szavak'],['random'
 function rHome(){const words=activeWords();const learned=words.filter(w=>maxBox(w)>=4).length;const hard=hardWords(words).slice(0,5);
   app.innerHTML=`<h1>Bonjour ! 👋</h1><p class="muted">Mit gyakorolunk ma? Napi 10 perc többet ér, mint heti egy óra.</p>
   <div class="stats"><div class="stat"><b>🔥 ${streak()}</b><span>napos sorozat</span></div><div class="stat"><b>${S.stats.days[today()]||0}</b><span>válasz ma</span></div><div class="stat"><b>${words.length}</b><span>aktív szó</span></div><div class="stat"><b>⭐ ${learned}</b><span>megtanult szó</span></div></div>
-  <div class="grid">${Object.entries(MODES).map(([k,M])=>{const d=M.skill==='conj'?conjDue():dueCount(M.skill,words);return`<a class="mode" href="#${k}">${d?`<span class="badge" title="esedékes ismétlés">${d}</span>`:''}<span class="ic">${M.ic}</span><b>${M.title}</b><span>${M.desc}</span></a>`}).join('')}<a class="mode" href="#felolvaso"><span class="ic">📖</span><b>Felolvasó</b><span>Bármilyen francia szöveg</span></a><a class="mode" href="#szavak"><span class="ic">📚</span><b>Szólisták</b><span>CSV feltöltés, szavak</span></a></div>
+  <div class="grid">${Object.entries(MODES).map(([k,M])=>{const d=M.skill==='conj'?conjDue():dueCount(M.skill,words);return`<a class="mode" href="#${k}">${d?`<span class="badge" title="esedékes ismétlés">${d}</span>`:''}<span class="ic">${M.ic}</span><b>${M.title}</b><span>${M.desc}</span></a>`}).join('')}<a class="mode" href="#felolvaso"><span class="ic">📢</span><b>Felolvasó</b><span>Bármilyen francia szöveg</span></a><a class="mode" href="#szavak"><span class="ic">📚</span><b>Szólisták</b><span>CSV feltöltés, szavak</span></a></div>
   <div class="card mt">${listChips()}</div>
   ${hard.length?`<div class="card"><h3>😬 A legnehezebb szavaid</h3><table class="words">${hard.map(w=>`<tr><td><b>${esc(w.fr)}</b></td><td>${esc(w.hu)}</td><td style="text-align:right"><button class="btn sm light" data-act="sayw" data-t="${esc(speakText(w.fr))}">🔊</button></td></tr>`).join('')}</table><p class="small muted mt">Tipp: gyakorlásnál válaszd a „Nehéz szavak” lehetőséget.</p></div>`:''}`}
 
@@ -661,7 +661,7 @@ function rdSplit(text){const out=[];
   for(let p of parts){while(p.length>250){let cut=p.lastIndexOf(', ',250);if(cut<80)cut=p.lastIndexOf(' ',250);if(cut<1)cut=250;out.push(p.slice(0,cut+1).trim());p=p.slice(cut+1).trim()}if(p)out.push(p)}
   return out}
 function rReader(){
-  app.innerHTML=`${back}<h1 class="mt">📖 Felolvasó</h1><p class="muted">Írj vagy másolj be bármilyen francia szöveget, és felolvasom. Egy mondatra koppintva csak azt hallod.</p>
+  app.innerHTML=`${back}<h1 class="mt">📢 Felolvasó</h1><p class="muted">Írj vagy másolj be bármilyen francia szöveget, és felolvasom. Egy mondatra koppintva csak azt hallod.</p>
   <div class="card"><textarea id="rdtext" class="t rdtext" rows="6" maxlength="${RD_MAX}" lang="fr" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Bonjour ! Je m'appelle Anna et j'apprends le français.">${esc(RDTXT)}</textarea>${accentBar()}
   <div class="row mt"><button class="btn" data-act="rdplay">▶ Felolvasás</button><button class="btn ghost" data-act="rdplay" data-slow="1">🐢 Lassan</button><button class="btn light" data-act="rdstop">⏹ Állj</button><span class="small muted" id="rdcount"></span></div>
   <div class="rdsents" id="rdsents"></div></div>`;
