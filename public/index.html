@@ -658,7 +658,10 @@ function rHome(){const words=activeWords();const learned=words.filter(w=>maxBox(
 
 /* ---------- külső anyagok ----------
    Válogatott francia tanulóoldalak (főleg gyerekeknek), magyar leírással; a linkek új ablakban nyílnak. */
-const RESOURCES=[
+// Két korosztály: gyerekeknek és 14 év felettieknek; a választás a munkamenet idejére megmarad.
+const RES_MF='https://mon-francais.neurocircuit.xyz/';
+const RESOURCES={
+ kids:{label:'🧒 Gyerekeknek',intro:'Válogatott francia oldalak, mesék és videók gyerekeknek.',groups:[
  {h:'⭐ A legjobb kiindulópontok',items:[
   ['TV5MONDE – Apprendre le français','https://apprendre.tv5monde.com/fr','kb. 8 éves kortól · kezdőtől haladóig','Ingyenes interaktív feladatok videókra, hírekre és történetekre építve. Több mint 2000 feladat, a kezdő (A1) szinttől felfelé.'],
   ['TV5MONDE – Enfants','https://enseigner.tv5monde.com/fiches-pedagogiques-fle/enfants','3–11 éves korig','Ingyenes, nyomtatható és interaktív foglalkozások: dalok, rajzfilmek, rajzolás, állatok, színek, számolás és egyszerű szerepjátékok.'],
@@ -668,7 +671,6 @@ const RESOURCES=[
   ['Boukili','https://boukili.ca/en/auth/connexion','olvasni tanulóknak','Ingyenes, illusztrált francia könyvek: a gyerek maga olvashatja, vagy fel is olvastathatja a mesét.'],
  ]},
  {h:'🎲 Játékok és az első szavak',items:[
-  ['Mini TFO','https://www.mini.tfo.org/','kisebb gyerekeknek','Színes francia foglalkozások: dalok, mesék, ábécé, számok, színek és formák.'],
   ['Hello World','https://www.hello-world.com/','kezdőknek','Ingyenes francia játékok az alapszókincshez, egyszerű mondatokhoz, helyesíráshoz és számoláshoz, karaoke-szerű dalokkal.'],
   ['Fun French for Kids','https://funfrenchforkids.com/','főleg 7–11 éves korig','Nyomtatható játékok, szókeresők, színezők és mesékre épülő feladatok.'],
   ['A Green Mouse','https://agreenmouse.com/french-for-children','kb. 7–14 éves korig','Rövid videók, mesék, szókincs, igék és feladatlapok.'],
@@ -678,18 +680,57 @@ const RESOURCES=[
   ['TV5MONDE Enseigner – 6–8 éveseknek','https://enseigner.tv5monde.com/public/6-8-ans?page=1','6–8 éves korig','Dalok, versek, időjárás, szuperhősök, állatok és kreatív feladatok.'],
   ['1jour1actu – videók','https://www.1jour1actu.com/videos','8–12 éves korig','Rövid, könnyen érthető francia videók, amelyek a gyerekek számára is felfoghatóvá teszik a napi híreket.'],
   ['Mauril alkalmazás','https://app.mauril.ca/','ha már érti az egyszerű beszédet','Akkor jó, ha már követi az egyszerű beszélt franciát: a hallás utáni gyakorlást a tudásszintjéhez igazítja.'],
+ ]}],
+ plan:{h:'🗓️ Egy egyszerű heti beosztás',list:false,steps:[
+  ['Naponta 10 perc:','a MF szókártyái, kvíze vagy diktálása, esetleg egy TV5MONDE A1-es feladat a szókincshez és a nyelvtanhoz.'],
+  ['Hetente 2–3 alkalommal:','egy hangos francia gyerekmese, utána mondja el franciául 3–5 mondatban.'],
+  ['Hetente egyszer:','nézzetek meg együtt egy <i>1jour1question</i> videót, és beszéljétek meg egyszerű franciasággal.'],
+  ['Hétvégén:','egy kreatív TV5MONDE-foglalkozás – rajzolás, éneklés, képeslapkészítés vagy egy rövid jelenet eljátszása.']],
+  tip:'Kezdőknek a <b>TV5MONDE Enfants + The French Experiment + Boukili</b> hármas a legjobb indulás; az <b>1jour1actu</b> és a <b>Mauril</b> akkor jöhet, amikor az egyszerű hallott szöveget már érti. A TV5MONDE anyagai A1.1-től B2-ig szintezettek, és kifejezetten gyerekeknek készültek.'}},
+ teen:{label:'🧑 14 év felett',intro:'14 éves kortól a gyerekeknek szóló francia helyett már valódi francia média, kamaszokat érdeklő témák és szintezett B1/B2-es gyakorlás. Minden itt felsorolt anyag ingyenes, és önállóan is használható.',groups:[
+ {h:'📘 Szintezett tanulás',items:[
+  ['TV5MONDE – Adolescents','https://enseigner.tv5monde.com/fiches-pedagogiques-fle/adolescents','12–18 éves korig · A2–B2','Videókra épülő leckék iskoláról, közösségi médiáról, klímáról, identitásról, zenéről, utazásról és jövőbeli tervekről – vitával, fogalmazással és kreatív feladatokkal.'],
+  ['TV5MONDE – Apprendre','https://apprendre.tv5monde.com/fr/collection-all','A1–B2','Több mint 4000 ingyenes feladat KER-szintek szerint rendezve: videók, hallás utáni értés, szókincs és nyelvtan.'],
+  ['RFI – Français Facile','https://francaisfacile.rfi.fr/fr/exercices/','A1–C2','Rövid, valódi rádiós részletek feladatokkal – kiváló a hétköznapi, élő francia beszéd megértésének fejlesztésére.'],
+  ['RFI – „Parlez-vous ado?”','https://francaisfacile.rfi.fr/fr/actualit%C3%A9/20230104-parlez-vous-ado','B1–B2','Utcai interjúkra épülő feladat a francia fiatalok szlengjéről és beszédstílusáról.'],
+  ['Mauril','https://mauril.ca/','kezdőtől haladóig','Ingyenes kanadai francia tanulóalkalmazás műsorokkal, interjúkkal és podcastokkal, szövegértési feladatokkal.'],
  ]},
-];
-function rResources(){
+ {h:'🎬 Videók kamaszoknak',items:[
+  ['ARTE Junior','https://www.arte.tv/fr/videos/info-et-societe/junior/','14 év felett','Rövid francia riportok és dokumentumfilmek kamaszokról, társadalomról, kultúráról és aktuális kérdésekről. A heti <i>ARTE Junior, le mag</i> kb. 15 perces.'],
+  ['ARTE Journal Junior','https://www.arte.tv/fr/videos/RC-016080/arte-journal-junior-repond-a-vos-questions/','10–14 éves korig','Napi hatperces hírműsor: jó a rendszeres hallás utáni gyakorláshoz és a hírek szókincséhez.'],
+  ['TV5MONDE+ – tanulás szórakozva','https://enseigner.tv5monde.com/fiches-pedagogiques-fle/se-divertir-et-apprendre-le-francais-avec-tv5monde','B1–B2','Szórakoztató videókra épülő feladatok, köztük B1/B2-es gyakorlatok véleménynyilvánításra, leírásra, történetmesélésre és kiselőadásra.'],
+  ['Educ’ARTE','https://educ.arte.tv/program/puberte-la-metamorphose','érettebb témákhoz','Francia dokumentumfilmek oktatási anyagokkal – érettebb témákhoz, például a kamaszkorról, tudományról és társadalomról.'],
+ ]},
+ {h:'🎙️ Podcastok és rádió',items:[
+  ['Le Vrai ou Faux Junior','https://www.franceinfo.fr/replay-radio/le-vrai-du-faux-junior/','rövid, hetente','Heti rövid tényellenőrző podcast, középiskolásokkal közösen készül – ideális médiaértéshez és tömör hallás utáni gyakorláshoz.'],
+  ['Le Cours de l’histoire','https://www.radiofrance.fr/franceculture/podcasts/le-cours-de-l-histoire','B1+','Napi történelmi podcast, amely a múlt témáit a jelen kérdéseihez köti.'],
+  ['Les Chemins de la philosophie','https://www.radiofrance.fr/franceculture/podcasts/les-chemins-de-la-philosophie','B2+','Napi filozófiai beszélgetések – inkább B2 felett, vagy annak, aki szereti az elvont gondolatokat.'],
+  ['Jeunes d’hier et d’aujourd’hui','https://www.radiofrance.fr/franceinter/podcasts/serie-jeunes-d-hier-et-d-aujourd-hui','B1+','A France Inter sorozata arról, hogyan alakult és változott a fiatalság a történelem során.'],
+ ]},
+ {h:'📰 Olvasás és kultúra',items:[
+  ['1jour1actu','https://www.1jour1actu.com/espace-enfants','átmenetnek','Kb. 8–12 éveseknek szól, 14 évesen már gyerekesnek tűnhet, de a rövid cikkek és videók még mindig jók az olvasási magabiztosság építéséhez.'],
+  ['franceinfo','https://www.franceinfo.fr/','B1+','Nagy francia hírportál: érdemes rövid cikkekkel kezdeni, aztán jöhet a <i>Vrai ou Faux</i> és a kulturális rovat.'],
+  ['ARTE Campus','https://campus.arte.tv/program/junior','B1+','Francia filmek és műsorok feliratokkal, köztük kamaszoknak szóló tartalmak is, például a <i>Junior</i>.'],
+ ]}],
+ plan:{h:'🪜 Gyakorlati lépések',list:true,steps:[
+  ['Az első hónapban:','hetente háromszor egy TV5MONDE-lecke kamaszoknak vagy egy RFI-feladat; hetente egy ARTE Junior riport. Mellé naponta pár perc szókártya vagy ragozás a MF-ban.'],
+  ['Utána:','jöhet egy 3–5 perces <i>Le Vrai ou Faux Junior</i> epizód, aztán foglalja össze hangosan franciául.'],
+  ['Ha a B1 már kényelmes:','egy ARTE dokumentumfilm francia felirattal; közben gyűjtsön ki 5–10 hasznos kifejezést, és írjon egy rövid véleményposztot.'],
+  ['A beszédhez:','a TV5MONDE ötletei – mini-reel forgatókönyv, utcai interjú (micro-trottoir), vagy vita arról, korlátozni kell-e a közösségi médiát a kamaszoknak.']],
+  tip:'Egy technikai beállítottságú 14 évesnek különösen az <b>RFI Français Facile + ARTE Junior + TV5MONDE kamaszleckék</b> hármast ajánljuk: valódi beszélt franciát, aktuális témákat és rövid feladatokat adnak, amelyek beleférnek egy napi 20–30 perces alkalomba.'}},
+};
+let RESAUD=(()=>{try{return sessionStorage.getItem('mf-res')||'kids'}catch(e){return'kids'}})();
+function rResources(){const A=RESOURCES[RESAUD]||RESOURCES.kids,P=A.plan;
   const link=(name,url)=>`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(name)} <span class="ext" aria-hidden="true">↗</span></a>`;
-  app.innerHTML=`${back}<h1 class="mt">🌍 Külső anyagok</h1><p class="muted">Válogatott francia oldalak, mesék és videók – főleg gyerekeknek. A linkek új ablakban nyílnak meg.</p>
-  ${RESOURCES.map(g=>`<div class="card"><h2>${g.h}</h2>${g.items.map(([n,u,who,d])=>`<div class="res">${link(n,u)}<span class="pill">${esc(who)}</span><p>${esc(d)}</p></div>`).join('')}</div>`).join('')}
-  <div class="card"><h2>🗓️ Egy egyszerű heti beosztás</h2><ul>
-   <li><b>Naponta 10 perc:</b> ${link('Duolingo','https://www.duolingo.com/')} vagy egy TV5MONDE A1-es feladat a szókincshez és a nyelvtanhoz.</li>
-   <li><b>Hetente 2–3 alkalommal:</b> egy hangos francia gyerekmese, utána mondja el franciául 3–5 mondatban.</li>
-   <li><b>Hetente egyszer:</b> nézzetek meg együtt egy <i>1jour1question</i> videót, és beszéljétek meg egyszerű franciasággal.</li>
-   <li><b>Hétvégén:</b> egy kreatív TV5MONDE-foglalkozás – rajzolás, éneklés, képeslapkészítés vagy egy rövid jelenet eljátszása.</li></ul>
-   <p class="small">Kezdőknek a <b>TV5MONDE Enfants + The French Experiment + Boukili</b> hármas a legjobb indulás; az <b>1jour1actu</b> és a <b>Mauril</b> akkor jöhet, amikor az egyszerű hallott szöveget már érti. A TV5MONDE anyagai A1.1-től B2-ig szintezettek, és kifejezetten gyerekeknek készültek.</p></div>`}
+  // A leírások saját, megbízható szövegek (dőlt betűhöz HTML-t tartalmaznak); a MF jelölő a Mon Français linkje.
+  const mf=t=>t.replace(/\bMF\b/g,link('Mon Français',RES_MF));
+  const steps=P.steps.map(([b,t])=>`<li><b>${b}</b> ${mf(t)}</li>`).join('');
+  app.innerHTML=`${back}<h1 class="mt">🌍 Külső anyagok</h1>
+  <div class="chips mt">${Object.entries(RESOURCES).map(([k,x])=>`<span class="chip ${k===RESAUD?'on':''}" data-act="resaud" data-k="${k}">${x.label}</span>`).join('')}</div>
+  <p class="muted">${A.intro} A linkek új ablakban nyílnak meg.</p>
+  ${A.groups.map(g=>`<div class="card"><h2>${g.h}</h2>${g.items.map(([n,u,who,d])=>`<div class="res">${link(n,u)}<span class="pill">${esc(who)}</span><p>${d}</p></div>`).join('')}</div>`).join('')}
+  <div class="card"><h2>${P.h}</h2>${P.list?`<ol>${steps}</ol>`:`<ul>${steps}</ul>`}<p class="small">${P.tip}</p></div>`}
+ACT.resaud=a=>{RESAUD=a.dataset.k;try{sessionStorage.setItem('mf-res',RESAUD)}catch(e){}rResources()};
 
 /* ---------- felolvasó ----------
    Tetszőleges francia szöveg felolvasása mondatonként (a szerver hang egyszerre legfeljebb 300 karaktert fogad,
