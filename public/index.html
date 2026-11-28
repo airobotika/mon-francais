@@ -511,21 +511,47 @@ const useServer=()=>S.settings.engine==='server'&&SRV.available&&SRV.voices.leng
 function srvVoice(){const st=S.settings,vs=SRV.voices;const v=vs.find(x=>x.id===st.serverVoice)||vs.find(x=>(st.gender==='any'||x.gender===st.gender)&&(st.dialect==='any'||x.lang===st.dialect))||vs[0];return v?v.id:''}
 async function loadTTS(){try{const r=await fetch('/api/tts/status',{cache:'no-store'});if(r.ok)SRV=await r.json()}catch(e){}}
 let SPKGEN=0,AUD=null;const UTT=new Set();
+/* Szerver hang: a hangot fetch-csel töltjük le, és blob-URL-ként egyetlen, újrahasznosított <audio> elem játssza le.
+   - Safari a sima URL-es <audio>-t csak byte-range (206) válasszal játssza le; a blob-URL-nél ez nem kell.
+   - Safari / iOS csak felhasználói érintésre enged lejátszást: az első koppintáskor egy néma hanggal „feloldjuk” az elemet,
+     utána ugyanez az elem késleltetve (fetch után) is szólhat. */
+const AUD_EL=new Audio();AUD_EL.preload='auto';
+const SILENT_WAV='data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
+let audUnlocked=false;
+function unlockAudio(){if(audUnlocked)return;audUnlocked=true;try{AUD_EL.src=SILENT_WAV;const p=AUD_EL.play();if(p)p.catch(()=>{audUnlocked=false})}catch(e){audUnlocked=false}}
+['pointerdown','keydown','touchend'].forEach(ev=>document.addEventListener(ev,unlockAudio,true));
+const AUDCACHE=new Map(); // kulcs → blob-URL (legfeljebb 300, a legrégebbi kiesik)
+function srvAudio(text,rate){const voice=srvVoice(),key=voice+'|'+rate+'|'+text;
+  if(AUDCACHE.has(key))return AUDCACHE.get(key);
+  const p=fetch('/api/tts?'+new URLSearchParams({text,voice,rate})).then(async r=>{
+    if(r.status===401){toLogin();throw new Error('login')}
+    if(!r.ok){const d=await r.json().catch(()=>({}));throw new Error(d.error||('HTTP '+r.status))}
+    return URL.createObjectURL(await r.blob())});
+  AUDCACHE.set(key,p);p.catch(()=>AUDCACHE.delete(key));
+  if(AUDCACHE.size>300){const [k,v]=AUDCACHE.entries().next().value;AUDCACHE.delete(k);v.then(u=>URL.revokeObjectURL(u),()=>{})}
+  return p}
+let srvWarned=false;
+function srvFail(why){if(srvWarned)return;srvWarned=true;
+  toast(why==='play'?'A szerver hangot nem engedte lejátszani a böngésző – koppints egyszer az oldalra, addig a böngésző hangját használom.':`A szerver hang most nem érhető el (${why}), a böngésző hangját használom.`,5000)}
+const srvRate=slow=>(slow?Math.max(.5,S.settings.rate*.7):S.settings.rate).toFixed(2);
 // Egy szöveg felolvasása; a Promise a lejátszás végén teljesül (így több alak sorban is lejátszható).
 function speak1(text,slow,gen){return new Promise(done=>{if(gen!==SPKGEN)return done();
-  let fin=false;const end=()=>{if(!fin){fin=true;clearTimeout(guard);done()}};const guard=setTimeout(end,4000+text.length*180);
+  let fin=false,guard=0;const end=()=>{if(!fin){fin=true;clearTimeout(guard);done()}};const arm=ms=>{clearTimeout(guard);guard=setTimeout(end,ms)};arm(4000+text.length*180);
   const rate=slow?Math.max(.4,S.settings.rate*.6):S.settings.rate;
   const browser=()=>{if(gen!==SPKGEN)return end();
     if('speechSynthesis' in window&&(frVoice||!ttsCap)){try{const u=new SpeechSynthesisUtterance(text);u.lang=frVoice?frVoice.lang:'fr-FR';if(frVoice)u.voice=frVoice;u.rate=rate;UTT.add(u);u.onend=u.onerror=()=>{UTT.delete(u);end()};speechSynthesis.speak(u);return}catch(e){}}
     if(ttsCap){ttsCap.speak(text,{language:'fr',rate:slow?.7:Math.min(1.5,Math.max(.7,S.settings.rate))}).then(end,end);return}
     toast('Ezen az eszközön nem érhető el francia felolvasás.');end()};
-  if(useServer()){const a=new Audio('/api/tts?'+new URLSearchParams({text,voice:srvVoice(),rate:rate.toFixed(2)}));AUD=a;
-    let failed=false;const fail=()=>{if(failed)return;failed=true;if(AUD===a)AUD=null;browser()};
-    a.onended=end;a.onerror=fail;a.play().catch(e=>{if(e&&e.name==='NotAllowedError')end();else fail()});return}
+  if(useServer()){arm(15000+text.length*180);
+    let failed=false;const fail=why=>{if(failed||gen!==SPKGEN)return end();failed=true;console.warn('server TTS:',why);srvFail(why);browser()};
+    srvAudio(text,srvRate(slow)).then(url=>{if(gen!==SPKGEN)return end();const a=AUD_EL;AUD=a;
+      a.onended=end;a.onerror=()=>fail('lejátszási hiba');a.src=url;
+      const p=a.play();if(p)p.catch(e=>fail(e&&e.name==='NotAllowedError'?'play':(e&&e.message)||'lejátszási hiba'))},e=>fail(e.message||'hálózati hiba'));return}
   browser()})}
 function say(text,slow){text=String(text||'').trim();if(!text)return Promise.resolve();speechStop();return speak1(text,!!slow,SPKGEN)}
-// Több alak egymás után; onStep(i) jelzi, melyik szól éppen (-1 = vége).
+// Több alak egymás után; onStep(i) jelzi, melyik szól éppen (-1 = vége). Szerver hangnál előre letöltjük az összeset.
 async function sayAll(list,onStep){speechStop();const gen=SPKGEN;
+  if(useServer())list.forEach(t=>srvAudio(t,srvRate(false)).catch(()=>{}));
   for(let i=0;i<list.length&&gen===SPKGEN;i++){onStep&&onStep(i);await speak1(list[i],false,gen);if(gen===SPKGEN)await new Promise(r=>setTimeout(r,280))}
   if(gen===SPKGEN&&onStep)onStep(-1)}
 function speechStop(){SPKGEN++;try{speechSynthesis.cancel()}catch(e){}UTT.clear();if(AUD){try{AUD.pause()}catch(e){}AUD=null}try{ttsCap&&ttsCap.stop()}catch(e){}}
