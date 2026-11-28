@@ -32,7 +32,7 @@ The file was built by hand from the class notes and dictionaries in `initial-dic
 
 - **Ragozás → Ragozó szótár** shows a verb in 12 tenses, grouped by mood: Indicatif (présent, passé composé, imparfait, plus-que-parfait, passé simple, futur proche, futur simple, futur antérieur), Conditionnel (présent, passé), Subjonctif présent, and Impératif. Tap a row to hear it, or press **▶ Mind** to hear the whole tense in order. The drill can practise every tense too.
 - The conjugation engine lives between the `/*ENGINE*/` markers in `public/index.html`. `scripts/conj-test.js` (part of `make test`) runs it in Node and checks known forms.
-- **Voices**: by default the browser's own voices are used. Settings lets you filter by accent (France / Canada / Belgium / Switzerland) and by female or male voice. The gender is guessed from the voice name. Which voices exist depends on the device: Edge and iPhone have many, desktop Chrome often only one. The chosen accent and gender are saved, so another device picks something similar. A quick voice switcher sits next to every conjugation table and in the drill.
+- **Voices**: by default the browser's own voices are used. Settings lets you filter by accent (France / Canada / Belgium / Switzerland) and by female or male voice. The gender is guessed from the voice name. Which voices exist depends on the device: Edge and iPhone have many, desktop Chrome often only one. The chosen accent and gender are saved, so another device picks something similar. A voice switcher (🗣️) sits in the header on every page. It lists every voice the device and the server offer: French ones first, grouped by accent, then the rest under „Más nyelvű hangok” (multilingual voices such as Edge's “… Multilingual” read French well; other voices are listed but will have an accent). Voices in other languages are only used when picked there, never chosen automatically.
 - **Memory hooks** (Settings → 🧠 Memóriakapcsok, off by default): built-in Hungarian hooks for each tense and for the common irregular verbs. Each user can rewrite any of them (✏️). Their own versions are saved with their progress.
 
 ### Server voices (optional)
@@ -42,7 +42,7 @@ The server can proxy the Piper TTS service ([airobotika/tts](https://github.com/
 - Env: `TTS_URL` (default `https://tts.airobotika.com`) and `TTS_TOKEN` (optional, shared).
 - Tokens are stored in the account file only. They never reach the browser and aren't part of the saved state or the backups.
 - `GET /api/tts?text=&voice=&rate=` returns WAV audio that the browser caches for 30 days, with a limit of 600 requests per user per 10 minutes. `make users` shows who has TTS access.
-- Only French voices are offered. Canadian French exists only as a browser voice (Piper has none).
+- `/api/tts/status` returns French voices in `voices` and the rest in `other`; only `other` voices picked by hand in the header switcher are used. Canadian French exists only as a browser voice (Piper has none).
 
 ## Admin commands
 
