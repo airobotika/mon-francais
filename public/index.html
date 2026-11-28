@@ -176,9 +176,13 @@ function expandAbbr(s){for(const [r,t] of ABBR)s=s.replace(r,t);return s}
 function frParts(fr){return String(fr||'').split(/\s*\|\s*|\s+\/\s+/).map(x=>x.trim()).filter(Boolean)}
 function speakText(fr){return expandAbbr((frParts(fr)[0]||'').replace(/\([^)]*\)/g,' ')).replace(/[…]/g,'').replace(/\s+/g,' ').trim()}
 function variants(fr){const out=new Set();for(const p of frParts(fr)){for(const v of [p,p.replace(/[()]/g,''),p.replace(/\([^)]*\)/g,' ')]){out.add(norm(v));out.add(norm(expandAbbr(v)))}}out.delete('');return [...out]}
+// Válasz-összehasonlításhoz: az írásjelek (. , ! ? ; : … « » " ( ) < > / stb.) nem számítanak hibának, csak a betűk,
+// az aposztróf és a kötőjel. (A norm() marad változatlan, mert abból készül a szavak azonosítója is.)
+const PUNCT=/[.,!?;:…«»"“”„‚()[\]{}<>\/\\*_+=#~^|@&%$¿¡–—]/g;
+const ansNorm=s=>norm(String(s||'').replace(PUNCT,' '));
 const stripArt=s=>s.replace(/^(?:(?:le|la|les|un|une|des|du)\s+|l')/,'');
 function checkWord(user,fr){
-  const u=norm(user),uk=fold(u);const vs=variants(fr),ks=vs.map(fold);
+  const u=ansNorm(user),uk=fold(u);const vs=[...new Set(variants(fr).map(ansNorm))].filter(Boolean),ks=vs.map(fold);
   let best=vs[0]||'',bd=1e9;vs.forEach((v,i)=>{const d=lev(uk,ks[i]);if(d<bd){bd=d;best=v}});
   if(!u)return{res:'bad',reason:'bad',best};
   if(ks.includes(uk))return{res:'ok',best:u};
@@ -568,7 +572,7 @@ document.addEventListener('change',e=>{const el=e.target;if(!el.matches||!el.mat
   save();loadVoices();$$('[data-voicesel]').forEach(x=>{x.value=v});say('Bonjour ! Je parle français.')});
 
 /* ---------- ékezetes billentyűk ---------- */
-const ACC=['é','è','ê','ë','à','â','ç','î','ï','ô','û','ù','ü','œ',"'"];
+const ACC=['é','è','ê','ë','à','â','ç','î','ï','ô','û','ù','ü','œ',"'",'-'];
 const accentBar=()=>`<div class="accents">${ACC.map(c=>`<button type="button" tabindex="-1" data-ch="${esc(c)}">${esc(c)}</button>`).join('')}</div>`;
 let lastInput=null;
 document.addEventListener('focusin',e=>{if(e.target.matches&&e.target.matches('input.t'))lastInput=e.target});
@@ -644,7 +648,7 @@ const focusAns=()=>setTimeout(()=>{const el=$('#ans')||$('input.ci');el&&el.focu
 const OKMSG=['Bravo ! 🎉','Super ! ⭐','Excellent ! 🙌','Parfait ! ✨','Très bien ! 👏','Génial ! 🚀'];
 const MSG={accent:'Majdnem! Figyelj az ékezetekre. 🧐',artmiss:'Majdnem! Ne felejtsd el a névelőt (le / la / l\' …).',artwrong:'Majdnem! Rossz a névelő – jegyezd meg a szó nemét.',typo:'Majdnem! Egy betű eltérés.',hinted:'Helyes, de súgással – legközelebb menni fog egyedül is! 💪',bad:'Nem egészen – nézd meg a helyes választ!'};
 function fbHTML(r,user,w){const t=r.res==='ok'?pick(OKMSG):MSG[r.reason]||MSG.bad;let diff='';
-  if(r.res!=='ok'&&r.reason!=='hinted'){const d=diffHTML(norm(user),r.best);diff=`<div class="mt" style="text-align:left"><div class="small muted">A te válaszod:</div><div class="diff">${d.a||'<span class="muted">(üres)</span>'}</div><div class="small muted">Helyesen:</div><div class="diff">${d.b}</div></div>`}
+  if(r.res!=='ok'&&r.reason!=='hinted'){const d=diffHTML(ansNorm(user),r.best);diff=`<div class="mt" style="text-align:left"><div class="small muted">A te válaszod:</div><div class="diff">${d.a||'<span class="muted">(üres)</span>'}</div><div class="small muted">Helyesen:</div><div class="diff">${d.b}</div></div>`}
   return`<div class="fb ${r.res}"><h3>${t}</h3><div class="row" style="justify-content:center"><b style="font-size:22px">${esc(w.fr)}</b><button class="speak sm" data-act="say">🔊</button></div><div class="muted">${esc(w.hu)}${w.note?' · '+esc(w.note):''}</div>${diff}<button class="btn block mt" data-act="next" id="nextBtn">Tovább ⏎</button></div>`}
 ACT.say=()=>say(speakText(cur().w.fr));
 ACT.slow=()=>say(speakText(cur().w.fr),true);
@@ -684,7 +688,7 @@ function rWrite(){const it=cur();it.hints=it.hints||0;const w=it.w;
   <div id="hint" class="hintline"></div>
   <input id="ans" class="t answer mt" ${INP} placeholder="Írd ide…">${accentBar()}
   <div class="row" id="btns" style="justify-content:center"><button class="btn light" data-act="hintw">💡 Súgás</button><button class="btn light" data-act="dontknow">🤷 Nem tudom</button><button class="btn" data-act="check">Ellenőrzés</button></div><div id="fb"></div></div>`;focusAns()}
-ACT.hintw=()=>{const it=cur();if(SES.answered)return;const t=norm(speakText(it.w.fr).replace(/[?!.]/g,''));it.hints=Math.min(t.length,it.hints+1);$('#hint').textContent=t.slice(0,it.hints)+t.slice(it.hints).replace(/[^ '-]/g,'•');focusAns()};
+ACT.hintw=()=>{const it=cur();if(SES.answered)return;const t=ansNorm(speakText(it.w.fr));it.hints=Math.min(t.length,it.hints+1);$('#hint').textContent=t.slice(0,it.hints)+t.slice(it.hints).replace(/[^ '-]/g,'•');focusAns()};
 function finishCheck(val,r){const it=cur();let res=r.res;if(SES.mode==='iras'&&it.hints>0&&res==='ok'){res='near';r={...r,res:'near',reason:'hinted'}}
   answer(res);const inp=$('#ans');inp.readOnly=true;inp.classList.add(res);$('#btns').classList.add('hide');$('#fb').innerHTML=fbHTML(r,val,it.w);
   if(SES.mode==='iras'||res!=='ok')say(speakText(it.w.fr));setTimeout(()=>{const b=$('#nextBtn');b&&b.focus()},30)}
@@ -720,8 +724,8 @@ function rConj(){const it=cur();it.c=it.c||conjugate(it.v.src);const c=it.c,T=TN
   <table class="conj mt">${rows}</table>${accentBar()}<button class="btn block" id="checkc" data-act="checkc">Ellenőrzés</button><div id="fb"></div></div>`;
   focusAns()}
 const SUBJRE=/^(je |j'|tu |il |elle |on |nous |vous |ils |elles )/,QUERE=/^(que |qu')/;
-const cmpKey=s=>fold(norm(s)).replace(/\s*-\s*/g,' ');
-function checkForm(user,alts){const u=norm(user);if(!u)return'bad';const keys=alts.map(cmpKey);const v=u.replace(QUERE,'');const cands=[u,v,v.replace(SUBJRE,''),u.replace(SUBJRE,'')].map(cmpKey);
+const cmpKey=s=>fold(ansNorm(s)).replace(/\s*-\s*/g,' ');
+function checkForm(user,alts){const u=ansNorm(user);if(!u)return'bad';const keys=alts.map(cmpKey);const v=u.replace(QUERE,'');const cands=[u,v,v.replace(SUBJRE,''),u.replace(SUBJRE,'')].map(cmpKey);
   if(cands.some(x=>keys.includes(x)))return'ok';if(cands.some(x=>keys.some(k=>deacc(k)===deacc(x))))return'near';return'bad'}
 ACT.checkc=()=>{const it=cur();if(SES.answered){next();return}const forms=it.c[it.tense];let worst='ok';
   $$('table.conj tr[data-k]').forEach(tr=>{const k=+tr.dataset.k,inp=tr.querySelector('input');const r=checkForm(inp.value,forms[k]);tr.className=r;inp.readOnly=true;

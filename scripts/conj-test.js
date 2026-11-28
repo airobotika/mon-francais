@@ -12,12 +12,15 @@ const end = html.indexOf('/*END ENGINE*/');
 const listStart = html.indexOf('const BUILTIN=');
 const listEnd = html.indexOf('\n', listStart);
 if (start < 0 || end < 0 || listStart < 0) throw new Error('engine markers not found in index.html');
-const code = html.slice(start, end) + '\n' + html.slice(listStart, listEnd) +
-  '\nthis.API={conjugate,TENSES,BUILTIN,subjT,fullFormT,speakT};';
-const ctx = { document: { querySelector: () => null, querySelectorAll: () => [] } };
+// answer checking for the drill (checkForm) lives further down the page
+const cfStart = html.indexOf('const SUBJRE=');
+const cfEnd = html.indexOf("return'bad'}", cfStart) + "return'bad'}".length;
+const code = html.slice(start, end) + '\n' + html.slice(listStart, listEnd) + '\n' + html.slice(cfStart, cfEnd) +
+  '\nthis.API={conjugate,TENSES,BUILTIN,subjT,fullFormT,speakT,checkWord,checkForm};';
+const ctx = { document: { querySelector: () => null, querySelectorAll: () => [] }, S: { settings: { article: true } } };
 vm.createContext(ctx);
 vm.runInContext(code, ctx);
-const { conjugate, TENSES, BUILTIN, fullFormT, speakT } = ctx.API;
+const { conjugate, TENSES, BUILTIN, fullFormT, speakT, checkWord, checkForm } = ctx.API;
 
 let fails = 0, n = 0;
 const P = { je: 0, tu: 1, il: 2, nous: 3, vous: 4, ils: 5 };
@@ -125,6 +128,26 @@ const ff = (t, k, f, w) => { n++; const g = fullFormT(t, k, f, false); if (g !==
 ff('subj', 0, 'aie', "que j'aie"); ff('subj', 2, 'soit', "qu'il/elle/on soit"); ff('subj', 1, 'sois', 'que tu sois'); ff('impe', 1, 'va', 'va'); ff('pres', 0, 'aime', "j'aime");
 const sp = (t, k, f, w) => { n++; const g = speakT(t, k, f, false); if (g !== w) { fails++; console.log(`FAIL speakT ${t} ${k}: got ${g}, want ${w}`); } };
 sp('subj', 5, 'aient', "qu'ils aient"); sp('pc', 0, 'suis allé(e)', 'je suis allé'); sp('impe', 3, 'levons-nous', 'levons-nous');
+
+// punctuation never counts as a mistake; letters, accents, apostrophes still do
+const cw = (user, fr, want) => { n++; const g = checkWord(user, fr).res; if (g !== want) { fails++; console.log(`FAIL checkWord ${JSON.stringify(user)} vs ${JSON.stringify(fr)}: got ${g}, want ${want}`); } };
+cw('Moi c\'est', "Moi, c'est…", 'ok');
+cw('moi, c\'est...', "Moi, c'est…", 'ok');
+cw('Et toi', 'Et toi ?', 'ok');
+cw('et toi ?!', 'Et toi', 'ok');
+cw('« Bonjour ! »', 'bonjour', 'ok');
+cw('comment ça va>', 'Comment ça va ?', 'ok');
+cw('Ça va, merci.', 'ça va merci', 'ok');
+cw('(le) chat', 'le chat', 'ok');
+cw('comment ca va', 'Comment ça va ?', 'near');
+cw('aujourdhui', "aujourd'hui", 'near');
+cw('le chien', 'le chat', 'bad');
+const cf = (user, alts, want) => { n++; const g = checkForm(user, alts); if (g !== want) { fails++; console.log(`FAIL checkForm ${JSON.stringify(user)}: got ${g}, want ${want}`); } };
+cf('parle !', ['parle'], 'ok');
+cf('lève-toi !', ['lève-toi'], 'ok');
+cf('lève toi.', ['lève-toi'], 'ok');
+cf("que j'aie,", ['aie'], 'ok');
+cf('leve-toi', ['lève-toi'], 'near');
 
 // every built-in verb conjugates in every tense without empty or undefined pieces
 for (const v of BUILTIN) {
