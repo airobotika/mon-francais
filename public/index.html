@@ -103,6 +103,13 @@ table.conj tr.playing td{background:var(--blue-soft)}
 .chip.off{opacity:.4;cursor:default}
 .vsel{display:inline-flex;align-items:center;gap:6px;max-width:100%}
 .vsel select{width:auto;max-width:min(260px,70vw);padding:6px 8px;font-size:14px}
+#hvoice{min-width:0;display:flex}
+#hvoice select{max-width:min(240px,40vw);height:42px;border:0;box-shadow:var(--shadow);background:var(--card);border-radius:12px}
+/* keskeny kijelzőn a fejléc hangválasztója csak egy 🗣️ gomb; fölötte átlátszó <select>, így koppintásra a natív lista nyílik */
+@media (max-width:480px){header.top{gap:6px}.brand{white-space:nowrap;font-size:20px;gap:8px}.iconbtn{width:38px;height:38px;flex:none}
+ #hvoice .vsel{position:relative;width:38px;height:38px;flex:none;border-radius:12px;background:var(--card);box-shadow:var(--shadow);justify-content:center;font-size:19px}
+ #hvoice{flex:none}#hvoice select{position:absolute;inset:0;width:100%;max-width:none;height:100%;opacity:0;cursor:pointer}}
+@media (max-width:360px){.brand{font-size:17px;gap:6px}}
 .mnemo{background:#f3f0ff;border-radius:12px;padding:10px 12px;margin-top:10px;font-size:14.5px}
 .mnemo.empty{background:none;padding:0}
 .mnemo .mtext{margin-top:4px}
@@ -144,6 +151,7 @@ pre.code{background:#fff;border-radius:10px;padding:10px;overflow:auto;font-size
   <header class="top">
     <a class="brand" href="#"><span class="flag"><i></i><i></i><i></i></span>Mon Français</a>
     <span class="spacer"></span>
+    <span id="hvoice"></span>
     <span class="sync" id="sync"></span>
     <a class="iconbtn" href="#szavak" title="Szólisták" aria-label="Szólisták">📚</a>
     <a class="iconbtn" href="#beallitasok" title="Beállítások" aria-label="Beállítások">⚙️</a>
@@ -496,7 +504,7 @@ function streak(){let n=0;const d=new Date();if(!S.stats.days[today()])d.setDate
 /* ---------- felolvasás ----------
    Alapból a böngésző (Web Speech API) hangjai; ha a szerveren van TTS-token (lásd /api/tts/status), a szerver Piper-hangjai is választhatók.
    A választott böngészőhang eszközfüggő (voiceURI), ezért a tájszólás + nem szűrő is mentődik: másik eszközön ez alapján választunk. */
-let VOICES=[],frVoice=null,ttsCap=null,SRV={available:false,voices:[]};
+let VOICES=[],OTHERV=[],frVoice=null,ttsCap=null,SRV={available:false,voices:[]};
 const DIALECTS=[['any','Bármelyik','🌐'],['fr-FR','Franciaország','🇫🇷'],['fr-CA','Kanada (Québec)','🇨🇦'],['fr-BE','Belgium','🇧🇪'],['fr-CH','Svájc','🇨🇭']];
 const GENDERS=[['any','Bármelyik'],['f','♀ Női'],['m','♂ Férfi']];
 const FEMV=/am[ée]lie|audrey|aur[ée]lie|marie|denise|julie|sylvie|ariane|charline|virginie|elsa|hortense|c[ée]line|chantal|caroline|\blea\b|léa|h[ée]l[èe]ne|fran[çc]oise|vivienne|[ée]lo[iï]se|brigitte|coralie|jacqueline|jos[ée]phine|yvette|in[èe]s|amandine|\baude\b|pauline|jeanne|louise|manon|chlo[ée]|camille|juliette|female|femme|siwis|jessica/i;
@@ -508,11 +516,14 @@ const dFlag=d=>(DIALECTS.find(x=>x[0]===d)||[0,0,'🌐'])[2];
 function voiceMatch(v,d,g){return(d==='any'||vDial(v)===d)&&(g==='any'||vGender(v)===g)}
 function rankVoice(vs,d){const sc=v=>(vDial(v)===(d&&d!=='any'?d:'fr-FR')?10:0)+(/google|premium|enhanced|natural|neural|online/i.test(v.name)?5:0)+(vGender(v)?2:0)+(v.localService===false?0:1);return vs.slice().sort((a,b)=>sc(b)-sc(a))[0]||null}
 function pickVoice(){const st=S.settings,d=st.dialect||'any',g=st.gender||'any';
-  const chosen=VOICES.find(v=>v.voiceURI===st.voice);if(chosen)return chosen;
+  const chosen=st.voice&&(VOICES.find(v=>v.voiceURI===st.voice)||OTHERV.find(v=>v.voiceURI===st.voice));if(chosen)return chosen;
   return rankVoice(VOICES.filter(v=>voiceMatch(v,d,g)),d)||rankVoice(VOICES.filter(v=>voiceMatch(v,d,'any')),d)||rankVoice(VOICES,d)}
-function loadVoices(){if(!('speechSynthesis' in window))return;try{VOICES=speechSynthesis.getVoices().filter(v=>/^fr/i.test(v.lang));frVoice=pickVoice()}catch(e){}}
-const useServer=()=>S.settings.engine==='server'&&SRV.available&&SRV.voices.length>0;
-function srvVoice(){const st=S.settings,vs=SRV.voices;const v=vs.find(x=>x.id===st.serverVoice)||vs.find(x=>(st.gender==='any'||x.gender===st.gender)&&(st.dialect==='any'||x.lang===st.dialect))||vs[0];return v?v.id:''}
+function loadVoices(){if(!('speechSynthesis' in window))return;try{const all=speechSynthesis.getVoices();VOICES=all.filter(v=>/^fr/i.test(v.lang));
+  OTHERV=all.filter(v=>!/^fr/i.test(v.lang)).sort((a,b)=>String(a.lang).localeCompare(b.lang)||a.name.localeCompare(b.name));frVoice=pickVoice()}catch(e){}}
+// SRV.voices: francia szerverhangok; SRV.other: a többi (csak kifejezett választásra, a fejléc hangválasztójából).
+const srvAll=()=>SRV.voices.concat(SRV.other||[]);
+const useServer=()=>S.settings.engine==='server'&&SRV.available&&srvAll().length>0;
+function srvVoice(){const st=S.settings,vs=SRV.voices;const v=srvAll().find(x=>x.id===st.serverVoice)||vs.find(x=>(st.gender==='any'||x.gender===st.gender)&&(st.dialect==='any'||x.lang===st.dialect))||vs[0]||srvAll()[0];return v?v.id:''}
 // TTSP: a szerverhang-állapot lekérése; amíg nem jött meg, a szerver hangot választók nem kapnak böngészőhangot helyette.
 let TTSP=null,SRVLOADED=false;
 function loadTTS(){TTSP=(async()=>{try{const r=await fetch('/api/tts/status',{cache:'no-store'});if(r.ok)SRV=await r.json()}catch(e){}SRVLOADED=true})();return TTSP}
@@ -546,7 +557,7 @@ function speak1(text,slow,gen){return new Promise(done=>{if(gen!==SPKGEN)return 
   let fin=false,guard=0;const end=()=>{if(!fin){fin=true;clearTimeout(guard);done()}};const arm=ms=>{clearTimeout(guard);guard=setTimeout(end,ms)};arm(4000+text.length*180);
   const rate=slow?Math.max(.4,S.settings.rate*.6):S.settings.rate;
   const browser=()=>{if(gen!==SPKGEN)return end();
-    if('speechSynthesis' in window&&(frVoice||!ttsCap)){try{const u=new SpeechSynthesisUtterance(text);u.lang=frVoice?frVoice.lang:'fr-FR';if(frVoice)u.voice=frVoice;u.rate=rate;UTT.add(u);u.onend=u.onerror=()=>{UTT.delete(u);end()};speechSynthesis.speak(u);return}catch(e){}}
+    if('speechSynthesis' in window&&(frVoice||!ttsCap)){try{const u=new SpeechSynthesisUtterance(text);u.lang=frVoice&&/^fr/i.test(frVoice.lang)?frVoice.lang:'fr-FR';if(frVoice)u.voice=frVoice;u.rate=rate;UTT.add(u);u.onend=u.onerror=()=>{UTT.delete(u);end()};speechSynthesis.speak(u);return}catch(e){}}
     if(ttsCap){ttsCap.speak(text,{language:'fr',rate:slow?.7:Math.min(1.5,Math.max(.7,S.settings.rate))}).then(end,end);return}
     toast('Ezen az eszközön nem érhető el francia felolvasás.');end()};
   // Szerver hang: böngészőhangra csak akkor váltunk, ha a szerver hang biztosan nem szólal meg (letöltési hiba, tiltott lejátszás).
@@ -572,16 +583,20 @@ async function sayAll(list,onStep){speechStop();const gen=SPKGEN;
   if(gen===SPKGEN&&onStep)onStep(-1)}
 function speechStop(){SPKGEN++;try{speechSynthesis.cancel()}catch(e){}UTT.clear();if(AUD){try{AUD.pause()}catch(e){}AUD=null}try{ttsCap&&ttsCap.stop()}catch(e){}}
 let unlocked=false;function unlockSpeech(){if(unlocked)return;unlocked=true;try{const u=new SpeechSynthesisUtterance(' ');u.volume=0;speechSynthesis.speak(u)}catch(e){}}
-// Gyors hangváltó (ragozó táblázat, ragozás-gyakorlás): böngésző- és szerverhangok egy listában.
+// Gyors hangváltó a fejlécben (minden oldalon): az összes böngésző- és szerverhang egy listában, a franciák elöl.
+// Más nyelvű hang is választható (pl. a többnyelvű „Multilingual” hangok franciául is jól beszélnek).
 function voiceSel(){let h='';const srv=useServer();
   for(const [d,l,fl] of [...DIALECTS.slice(1),['other','Egyéb','🌐']]){const vs=VOICES.filter(v=>d==='other'?!DIALECTS.some(x=>x[0]===vDial(v)):vDial(v)===d);
     if(vs.length)h+=`<optgroup label="${fl} ${l}">${vs.map(v=>`<option value="b:${esc(v.voiceURI)}" ${!srv&&frVoice===v?'selected':''}>${gIcon(vGender(v))} ${esc(v.name)}</option>`).join('')}</optgroup>`}
   if(SRV.available&&SRV.voices.length)h+=`<optgroup label="🖥️ Szerver hangok">${SRV.voices.map(v=>`<option value="s:${esc(v.id)}" ${srv&&srvVoice()===v.id?'selected':''}>${dFlag(v.lang)} ${gIcon(v.gender)} ${esc(v.label)}</option>`).join('')}</optgroup>`;
+  if(OTHERV.length)h+=`<optgroup label="🌍 Más nyelvű hangok">${OTHERV.map(v=>`<option value="b:${esc(v.voiceURI)}" ${!srv&&frVoice===v?'selected':''}>${esc(v.name)} · ${esc(v.lang)}</option>`).join('')}</optgroup>`;
+  if(SRV.available&&(SRV.other||[]).length)h+=`<optgroup label="🖥️ Szerver – más nyelvű hangok">${SRV.other.map(v=>`<option value="s:${esc(v.id)}" ${srv&&srvVoice()===v.id?'selected':''}>${gIcon(v.gender)} ${esc(v.label)} · ${esc(v.lang)}</option>`).join('')}</optgroup>`;
   return h?`<label class="vsel" title="Hang"><span aria-hidden="true">🗣️</span><select class="t" data-voicesel aria-label="Hang">${h}</select></label>`:''}
+function hdrVoice(){const el=$('#hvoice');if(el)el.innerHTML=voiceSel()}
 document.addEventListener('change',e=>{const el=e.target;if(!el.matches||!el.matches('[data-voicesel]'))return;const v=el.value,st=S.settings;
   if(v.startsWith('s:')){st.engine='server';st.serverVoice=v.slice(2);const sv=SRV.voices.find(x=>x.id===st.serverVoice);if(sv){st.dialect=sv.lang||'any';st.gender=sv.gender||'any'}}
   else{st.engine='browser';st.voice=v.slice(2);const bv=VOICES.find(x=>x.voiceURI===st.voice);if(bv){st.dialect=DIALECTS.some(x=>x[0]===vDial(bv))?vDial(bv):'any';st.gender=vGender(bv)||'any'}}
-  save();loadVoices();$$('[data-voicesel]').forEach(x=>{x.value=v});say('Bonjour ! Je parle français.')});
+  save();loadVoices();hdrVoice();if(!SES&&location.hash==='#beallitasok')rSettings();say('Bonjour ! Je parle français.')});
 
 /* ---------- ékezetes billentyűk ---------- */
 const ACC=['é','è','ê','ë','à','â','ç','î','ï','ô','û','ù','ü','œ',"'",'-'];
@@ -600,7 +615,7 @@ const MODES={
  ragozas:{title:'Ragozás',ic:'🔁',skill:'conj',desc:'Igék minden személyben',long:''}
 };
 let SES=null,IMP=null,OPEN=null,CONFIRM=null;
-function route(){const h=location.hash.replace('#','');speechStop();if(SES&&SES.mode!==h)SES=null;window.scrollTo(0,0);
+function route(){const h=location.hash.replace('#','');speechStop();hdrVoice();if(SES&&SES.mode!==h)SES=null;window.scrollTo(0,0);
   if(h==='szavak')return rLists();if(h==='beallitasok')return rSettings();
   if(MODES[h])return SES?renderItem():(h==='ragozas'?rConjSetup():rSetup(h));
   rHome()}
@@ -731,7 +746,7 @@ ACT.startc=()=>{const ts=S.settings.tenses;if(!ts.length){toast('Válassz legal�
   const sel=pickItems(items,S.settings.csize||8,S.settings.src);if(!sel.length){toast(items.length?'Még nincsenek nehéz igék – előbb gyakorolj egy kicsit!':'Ezekben az igeidőkben nincs gyakorolható alak.');return}startSession('ragozas',sel)};
 function rConj(){const it=cur();it.c=it.c||conjugate(it.v.src);const c=it.c,T=TN[it.tense],forms=c[it.tense];
   const rows=forms.map((f,k)=>f?`<tr data-k="${k}"><td class="p">${esc(subjT(it.tense,k,f[0],c.impers))}</td><td><input class="t ci" ${INP}><div class="corr"></div></td><td style="width:1%"><button class="speak sm" data-act="sayk" data-k="${k}" aria-label="Meghallgatom">🔊</button></td></tr>`:'').join('');
-  app.innerHTML=`${qHead()}<div class="card"><div class="row" style="justify-content:flex-end">${voiceSel()}</div><div class="center"><div class="prompt" style="padding:4px 0 10px"><div class="row" style="justify-content:center;gap:10px"><div class="big">${esc(c.display)}</div><button class="speak sm" data-act="sayw" data-t="${esc(c.display)}" aria-label="Meghallgatom">🔊</button></div><div class="note">${esc(it.v.hu)}</div></div><span class="pill">${T[1]}</span> <span class="pill a">${T[2]}</span> <span class="pill g">${esc(c.group)}</span></div>
+  app.innerHTML=`${qHead()}<div class="card"><div class="center"><div class="prompt" style="padding:4px 0 10px"><div class="row" style="justify-content:center;gap:10px"><div class="big">${esc(c.display)}</div><button class="speak sm" data-act="sayw" data-t="${esc(c.display)}" aria-label="Meghallgatom">🔊</button></div><div class="note">${esc(it.v.hu)}</div></div><span class="pill">${T[1]}</span> <span class="pill a">${T[2]}</span> <span class="pill g">${esc(c.group)}</span></div>
   <details class="tip"><summary>💡 Szabály${S.settings.mnemo?' és memóriakapocs':''}</summary><div class="mt">${TIPS[it.tense]}</div>${mnemoBox('t:'+it.tense,T[1])}${mnemoBox('v:'+c.inf,c.inf)}</details>
   <table class="conj mt">${rows}</table>${accentBar()}<button class="btn block" id="checkc" data-act="checkc">Ellenőrzés</button><div id="fb"></div></div>`;
   focusAns()}
@@ -761,7 +776,7 @@ function conjTableHTML(c,hu){TBL.c=c;TBL.hu=hu||'';TBL.playing=null;
   const ts=TENSES.filter(t=>TBL.mood==='all'||t[3]===TBL.mood);const pill=(t,txt,cls)=>`<span class="pill ${cls||''} say" data-act="sayw" data-t="${esc(t)}">${txt} 🔊</span>`;
   return`<div class="ctbl"><div class="center mt"><h2 class="say" data-act="sayw" data-t="${esc(c.display)}" style="cursor:pointer">${esc(c.display)} 🔊</h2>${hu?`<div class="muted">${esc(hu)}</div>`:''}
   <div class="mt"><span class="pill g">${esc(c.group)}</span> <span class="pill ${c.etre?'r':''}">segédige: ${c.etre?'être':'avoir'}</span> ${pill(c.pp,'participe passé: '+esc(c.pp),'a')} ${c.ppr?pill(c.ppr,'participe présent: '+esc(c.ppr),'a'):''}</div></div>
-  <div class="row mt" style="justify-content:space-between"><div class="chips">${[...MOODS,['all','Mind']].map(([m,n])=>`<span class="chip ${TBL.mood===m?'on':''}" data-act="tmood" data-m="${m}">${n}</span>`).join('')}</div>${voiceSel()}</div>
+  <div class="row mt" style="justify-content:space-between"><div class="chips">${[...MOODS,['all','Mind']].map(([m,n])=>`<span class="chip ${TBL.mood===m?'on':''}" data-act="tmood" data-m="${m}">${n}</span>`).join('')}</div></div>
   ${mnemoBox('v:'+c.inf,c.inf)}
   <div class="grid2">${ts.map(([k,n,h])=>tenseBox(c,k,n,h)).join('')}</div>
   <p class="small muted">Koppints egy sorra a kiejtéshez, vagy a ▶ Mind gombbal hallgasd meg az egész igeidőt. Ritka rendhagyó igéknél nézd meg a tankönyvben is.</p></div>`}
@@ -940,7 +955,7 @@ function mnemoCardHTML(){const n=Object.keys(S.mnemo).length;
   ${n?`<div class="row"><span class="small">Saját memóriakapcsaid: <b>${n}</b></span>${CONFIRM==='mnemo'?`<button class="btn sm red" data-act="mnclear">Biztosan törlöd?</button><button class="btn sm light" data-act="cancelc">Mégse</button>`:`<button class="btn sm light" data-act="mnask">Saját kapcsok törlése</button>`}</div>`:''}</div>`}
 ACT.mnask=()=>{CONFIRM='mnemo';rSettings()};
 ACT.mnclear=()=>{S.mnemo={};CONFIRM=null;save();rSettings();toast('Saját memóriakapcsok törölve.')};
-function rSettings(){loadVoices();const st=S.settings;
+function rSettings(){loadVoices();hdrVoice();const st=S.settings;
   app.innerHTML=`${back}<h1 class="mt">⚙️ Beállítások</h1>
   ${voiceCardHTML()}
   ${mnemoCardHTML()}
@@ -951,8 +966,8 @@ function rSettings(){loadVoices();const st=S.settings;
   <div class="row"><button class="btn sm ghost" data-act="copybak">📋 Mentés másolása</button><button class="btn sm ghost" data-act="dlbak">⬇️ Mentés letöltése</button></div>
   <details class="mt"><summary>Mentés visszatöltése</summary><textarea id="bak" class="t mt" rows="4" placeholder="Illeszd be a korábban kimásolt mentést"></textarea><button class="btn sm mt" data-act="loadbak">Visszatöltés</button></details>
   <div class="mt">${CONFIRM==='reset'?`<button class="btn sm red" data-act="resetall">Biztosan törlöd az összes haladást?</button> <button class="btn sm light" data-act="cancelc">Mégse</button>`:`<button class="btn sm light" data-act="askreset">Összes haladás nullázása</button>`}</div></div>`;
-  const v=$('#voice');if(v)v.onchange=()=>{S.settings.voice=v.value;save();loadVoices();say('Bonjour ! Je parle français.')};
-  const sv=$('#srvvoice');if(sv)sv.onchange=()=>{S.settings.serverVoice=sv.value;save();say('Bonjour ! Je parle français.')};
+  const v=$('#voice');if(v)v.onchange=()=>{S.settings.voice=v.value;save();loadVoices();hdrVoice();say('Bonjour ! Je parle français.')};
+  const sv=$('#srvvoice');if(sv)sv.onchange=()=>{S.settings.serverVoice=sv.value;save();hdrVoice();say('Bonjour ! Je parle français.')};
   const r=$('#rate');r.oninput=()=>{$('#ratev').textContent=r.value};r.onchange=()=>{S.settings.rate=+r.value;save()};loadInvites()}
 /* meghívók */
 let INV=null;
@@ -1010,9 +1025,9 @@ setInterval(()=>{if(cloud.retry&&cloud.ready){cloud.retry=false;pushCloud()}},30
 /* ---------- indulás ---------- */
 let S=load();
 loadBaseCached();
-if('speechSynthesis' in window){loadVoices();try{speechSynthesis.onvoiceschanged=()=>{loadVoices();if(!SES&&location.hash==='#beallitasok')rSettings()}}catch(e){}}
+if('speechSynthesis' in window){loadVoices();try{speechSynthesis.onvoiceschanged=()=>{loadVoices();hdrVoice();if(!SES&&location.hash==='#beallitasok')rSettings()}}catch(e){}}
 route();
-setTimeout(()=>{initCloud();fetchBase();(TTSP||loadTTS()).then(()=>{if(SRV.available&&!SES&&location.hash==='#beallitasok')rSettings()})},0);
+setTimeout(()=>{initCloud();fetchBase();(TTSP||loadTTS()).then(()=>{hdrVoice();if(SRV.available&&!SES&&location.hash==='#beallitasok')rSettings()})},0);
 </script>
 </body>
 </html>
