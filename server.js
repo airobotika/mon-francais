@@ -88,14 +88,11 @@ async function ttsVoices(token, { fresh = false } = {}) {
   if (!r.ok) throw httpError(502, 'tts_unavailable');
   const d = await r.json().catch(() => { throw httpError(502, 'tts_unavailable'); });
   const details = Array.isArray(d.details) ? d.details : (d.voices || []).map(n => ({ id: String(n).replace(/\.onnx$/, ''), lang: '', gender: '', label: String(n) }));
-  // French voices in `voices`; everything else in `other` (listed in the voice picker, never auto-picked).
-  const all = details.map(v => ({
+  const voices = details.filter(v => /^fr/i.test(v.lang || v.id)).map(v => ({
     id: String(v.id), lang: String(v.lang || '').replace('_', '-'), gender: v.gender === 'f' || v.gender === 'm' ? v.gender : '', label: String(v.label || v.id),
   }));
-  const isFr = v => /^fr/i.test(v.lang || v.id);
-  const list = { voices: all.filter(isFr), other: all.filter(v => !isFr(v)) };
-  voiceCache.set(token, { at: Date.now(), voices: list });
-  return list;
+  voiceCache.set(token, { at: Date.now(), voices });
+  return voices;
 }
 const ttsUse = new Map(); // username -> { n, reset }: max 600 syntheses per 10 minutes
 function ttsLimited(u) {
@@ -195,9 +192,9 @@ const api = {
     if (!u) return json(res, 401, { error: 'unauthenticated' });
     const acc = await store.getUser(u);
     const token = ttsTokenOf(acc), own = !!(acc && acc.tts && acc.tts.token);
-    if (!token) return json(res, 200, { available: false, own: false, voices: [], other: [] });
-    try { const { voices, other } = await ttsVoices(token); json(res, 200, { available: voices.length + other.length > 0, own, voices, other }); }
-    catch (e) { json(res, 200, { available: false, own, voices: [], other: [], error: e.expose ? e.message : 'tts_unavailable' }); }
+    if (!token) return json(res, 200, { available: false, own: false, voices: [] });
+    try { const voices = await ttsVoices(token); json(res, 200, { available: voices.length > 0, own, voices }); }
+    catch (e) { json(res, 200, { available: false, own, voices: [], error: e.expose ? e.message : 'tts_unavailable' }); }
   },
 
   // GET so the browser can cache the audio (same text + voice + speed = same file).
