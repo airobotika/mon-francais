@@ -480,8 +480,8 @@ try{const old=localStorage.getItem('monfrancais.v1');if(old&&USER&&!localStorage
 const toLogin=()=>location.replace('/login');
 function makeWord(fr,hu,type,note){fr=String(fr||'').trim();hu=String(hu||'').trim();const t=String(type||'').trim();return{id:hash(fold(norm(fr))),fr,hu,type:t,note:String(note||'').trim(),verb:detectVerb(fr,hu,t)}}
 function detectVerb(fr,hu,t){const tn=deacc(String(t||'').toLowerCase());if(tn&&/ige|verb/.test(tn))return !!verbInfo(fr,hu,false);if(tn&&!/kif|expr/.test(tn))return false;return !!verbInfo(fr,hu,true)}
-function defaultState(){return{v:1,lists:[],prog:{},settings:{size:12,csize:8,article:true,autoplay:true,rate:0.9,voice:'',tenses:['pres','pc'],cardDir:'fr',src:'smart',conjSrc:['lists','builtin'],baseOff:[],engine:'browser',serverVoice:'',dialect:'any',gender:'any',mnemo:false},mnemo:{},stats:{days:{}},updatedAt:0}}
-function migrate(o){const d=defaultState();o=o||{};return{...d,...o,settings:{...d.settings,...(o.settings||{})},stats:{days:{},...(o.stats||{})},prog:o.prog||{},mnemo:o.mnemo&&typeof o.mnemo==='object'?o.mnemo:{},lists:Array.isArray(o.lists)?o.lists:d.lists}}
+function defaultState(){return{v:1,lists:[],prog:{},settings:{size:12,csize:8,article:true,autoplay:true,rate:0.9,voice:'',tenses:['pres','pc'],cardDir:'fr',src:'smart',conjSrc:['lists','builtin'],baseOff:[],engine:'browser',serverVoice:'',dialect:'any',gender:'any',mnemo:false},mnemo:{},verbLists:[],stats:{days:{}},updatedAt:0}}
+function migrate(o){const d=defaultState();o=o||{};return{...d,...o,settings:{...d.settings,...(o.settings||{})},stats:{days:{},...(o.stats||{})},prog:o.prog||{},mnemo:o.mnemo&&typeof o.mnemo==='object'?o.mnemo:{},verbLists:Array.isArray(o.verbLists)?o.verbLists:[],lists:Array.isArray(o.lists)?o.lists:d.lists}}
 function load(){try{const r=localStorage.getItem(KEY);if(r)return migrate(JSON.parse(r))}catch(e){}return defaultState()}
 function save(){S.updatedAt=Date.now();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}pushCloud()}
 /* Alapszótár: közös, csak olvasható leckék (dictionary/base.csv a szerveren). Nem kerül a felhasználó mentésébe,
@@ -837,8 +837,11 @@ ACT.dontknow=()=>{if(SES.answered)return;finishCheck('',{res:'bad',reason:'bad',
 
 /* ragozás */
 function listVerbs(){const m=new Map();for(const w of activeWords()){if(!w.verb)continue;const c=conjugate(w.fr);if(c&&!m.has(c.display))m.set(c.display,{fr:c.display,src:w.fr,hu:w.hu})}return[...m.values()]}
-function conjVerbs(){const m=new Map();const cs=S.settings.conjSrc;if(cs.includes('lists'))for(const v of listVerbs())m.set(v.fr,v);if(cs.includes('builtin'))for(const v of BUILTIN)if(!m.has(v.fr))m.set(v.fr,{fr:v.fr,src:v.fr,hu:v.hu});return[...m.values()]}
-const verbHu=disp=>{const v=[...listVerbs(),...BUILTIN].find(x=>x.fr===disp);return v?v.hu:''};
+function vlVerbs(l){const out=[];for(const v of l.verbs){const c=conjugate(v.fr);if(c)out.push({fr:c.display,src:v.fr,hu:v.hu||''})}return out}
+function conjVerbs(){const m=new Map();const cs=S.settings.conjSrc;if(cs.includes('lists'))for(const v of listVerbs())m.set(v.fr,v);
+  for(const l of S.verbLists)if(cs.includes('vl:'+l.id))for(const v of vlVerbs(l))if(!m.has(v.fr))m.set(v.fr,v);
+  if(cs.includes('builtin'))for(const v of BUILTIN)if(!m.has(v.fr))m.set(v.fr,{fr:v.fr,src:v.fr,hu:v.hu});return[...m.values()]}
+const verbHu=disp=>{const v=[...listVerbs(),...S.verbLists.flatMap(l=>l.verbs),...BUILTIN].find(x=>x.fr===disp&&x.hu);return v?v.hu:''};
 const COMPOUND=new Set(['pc','pqp','fa','cp']);
 const hasForms=(c,t)=>c&&Array.isArray(c[t])&&c[t].some(Boolean);
 function tenseChips(st){return MOODS.map(([m,n])=>`<div class="small muted mt" style="font-weight:800">${n}</div><div class="chips">${TENSES.filter(t=>t[3]===m).map(([k,tn,h])=>`<span class="chip ${st.tenses.includes(k)?'on':''}" data-act="tog" data-key="tenses" data-val="${k}">${tn} <span class="small">· ${h}</span></span>`).join('')}</div>`).join('')}
@@ -846,12 +849,15 @@ function rConjSetup(){const st=S.settings,lv=listVerbs();
   app.innerHTML=`${back}<h1 class="mt">🔁 Ragozás</h1><p class="muted">Töltsd ki az ige összes alakját (az alanyt nem kell beírni). A hibás feladatokat a kör során újra megkapod.</p>
   <div class="card"><label class="f" style="margin-top:0">Igék</label><div class="chips">
    <span class="chip ${st.conjSrc.includes('lists')?'on':''}" data-act="tog" data-key="conjSrc" data-val="lists">Aktív listák igéi · ${lv.length}</span>
-   <span class="chip ${st.conjSrc.includes('builtin')?'on':''}" data-act="tog" data-key="conjSrc" data-val="builtin">Gyakori igék · ${BUILTIN.length}</span></div>
+   <span class="chip ${st.conjSrc.includes('builtin')?'on':''}" data-act="tog" data-key="conjSrc" data-val="builtin">Gyakori igék · ${BUILTIN.length}</span>
+   ${S.verbLists.map(l=>`<span class="chip ${st.conjSrc.includes('vl:'+l.id)?'on':''}" data-act="tog" data-key="conjSrc" data-val="vl:${esc(l.id)}" data-vlchip="${esc(l.id)}">🗂 <span class="vln">${esc(l.name)}</span> · ${l.verbs.length}</span>`).join('')}
+   <span class="chip" data-act="newvl" title="Saját igelista összeállítása">＋ Új igelista</span></div>
    ${lv.length?`<p class="small muted">${lv.slice(0,40).map(v=>`<a href="#" data-act="showverb" data-v="${esc(v.src)}">${esc(v.fr)}</a>`).join(', ')}${lv.length>40?'…':''}</p>`:'<p class="small muted">Az aktív listáidban még nincs ige. A CSV-ben jelöld „ige” típussal, vagy a Szólisták oldalon kapcsold be.</p>'}
    <label class="f">Igeidők</label>${tenseChips(st)}
    <label class="f">Hány feladat?</label>${chipGroup('csize',[5,8,12,20],st.csize)}
    <label class="f">Melyik igék?</label>${chipGroup('src',SRC,st.src)}
    <button class="btn block mt" data-act="startc">Indulás ▶</button></div>
+  ${vlCard(lv)}
   <div class="card"><h2>📖 Ragozó szótár</h2><p class="small muted">Írj be egy igét, és megmutatom minden igeidőben, minden alakot felolvasva.</p><div class="row"><input id="lk" class="t" style="flex:1;min-width:160px" ${INP} list="verbdl" placeholder="pl. prendre, se lever, finir"><button class="btn" data-act="lookup">Mutasd</button></div>
    <datalist id="verbdl">${[...new Set([...lv.map(v=>v.fr),...BUILTIN.map(v=>v.fr)])].map(v=>`<option value="${esc(v)}">`).join('')}</datalist>${accentBar()}<div id="lkout"></div></div>`}
 ACT.startc=()=>{const ts=S.settings.tenses;if(!ts.length){toast('Válassz legalább egy igeidőt!');return}const verbs=conjVerbs();if(!verbs.length){toast('Válassz igéket (saját lista vagy gyakori igék)!');return}
@@ -900,7 +906,43 @@ ACT.playall=a=>{const k=a.dataset.t,box=a.closest('.tbox');if(TBL.playing===k){s
   $$('.playbtn').forEach(b=>{b.textContent='▶ Mind'});$$('tr.playing').forEach(x=>x.classList.remove('playing'));
   const rows=[...box.querySelectorAll('tr.say')];a.textContent='■ Állj';
   sayAll(rows.map(r=>r.dataset.t),i=>{rows.forEach((r,j)=>r.classList.toggle('playing',j===i));if(i<0){a.textContent='▶ Mind';TBL.playing=null}});TBL.playing=k};
-function showVerb(v){const c=conjugate(v);$('#lkout').innerHTML=c?conjTableHTML(c,verbHu(c.display)):`<div class="fb near">Ezt nem ismerem fel igeként. Főnévi igenevet írj, pl. <b>parler</b>, <b>finir</b>, <b>se laver</b>.</div>`}
+function showVerb(v){const c=conjugate(v);$('#lkout').innerHTML=c?vlAddRow(c.display)+conjTableHTML(c,verbHu(c.display)):`<div class="fb near">Ezt nem ismerem fel igeként. Főnévi igenevet írj, pl. <b>parler</b>, <b>finir</b>, <b>se laver</b>.</div>`}
+/* saját igelisták */
+const vlFind=id=>S.verbLists.find(l=>l.id===id);
+const vlHas=(l,disp)=>l.verbs.some(v=>v.fr===disp);
+function vlAddRow(disp){return`<div class="row mt" style="gap:6px;flex-wrap:wrap"><span class="small muted">Hozzáadás igelistához:</span>${S.verbLists.map(l=>vlHas(l,disp)?`<span class="chip on" title="Már benne van">✓ ${esc(l.name)}</span>`:`<span class="chip" data-act="vladd" data-l="${esc(l.id)}" data-v="${esc(disp)}">＋ ${esc(l.name)}</span>`).join('')}<span class="chip" data-act="newvl" data-v="${esc(disp)}">＋ Új igelista</span></div>`}
+function vlCard(lv){if(!S.verbLists.length)return'';
+  const known=[...new Map([...lv,...BUILTIN].map(v=>[v.fr,v])).values()];
+  return`<div class="card"><h2>🗂 Saját igelisták</h2><p class="small muted">Állíts össze igelistákat, és fent kapcsold be, melyikeket gyakorold.</p>${S.verbLists.map(l=>{const k='vl:'+l.id,id=esc(l.id),rest=known.filter(v=>!vlHas(l,v.fr));
+   return`<details class="mt" data-keep="${esc(k)}" ${DETOPEN[k]?'open':''}><summary><b>${esc(l.name)}</b> <span class="small muted">· ${l.verbs.length} ige</span></summary>
+   <label class="f">Lista neve</label><input class="t" data-vlname="${id}" value="${esc(l.name)}" maxlength="60">
+   <label class="f">Igék</label>${l.verbs.length?`<div class="chips">${l.verbs.map(v=>`<span class="chip on" title="${esc(v.hu)}">${esc(v.fr)} <a href="#" data-act="vlrm" data-l="${id}" data-v="${esc(v.fr)}" aria-label="${esc(v.fr)} eltávolítása" style="color:inherit;text-decoration:none;margin-left:4px">✕</a></span>`).join('')}</div>`:'<p class="small muted" style="margin:0">Még üres – adj hozzá igéket lent.</p>'}
+   <div class="row mt"><input id="vlin-${id}" class="t" style="flex:1;min-width:160px" ${INP} list="verbdl" data-vladd="${id}" placeholder="pl. prendre, se lever = felkelni"><button class="btn" data-act="vladd" data-l="${id}">Hozzáad</button></div>
+   <p class="small muted">Több igét vesszővel vagy pontosvesszővel is beírhatsz. A jelentést „=” után adhatod meg (pl. <i>flâner = sétálgatni</i>).</p>
+   ${rest.length?`<details class="mt"><summary class="small"><b>Válassz a gyakori és a saját szólistás igék közül</b></summary><div class="chips mt">${rest.map(v=>`<span class="chip" data-act="vladd" data-l="${id}" data-v="${esc(v.fr)}" title="${esc(v.hu)}">＋ ${esc(v.fr)}</span>`).join('')}</div></details>`:''}
+   <div class="row mt">${CONFIRM===k?`<span class="small">Biztosan törlöd?</span><button class="btn sm" style="background:var(--red)" data-act="vldel" data-l="${id}">Igen, törlöm</button><button class="btn sm light" data-act="vlcancel">Mégse</button>`:`<button class="btn sm light" data-act="vlaskdel" data-l="${id}">🗑 Lista törlése</button>`}</div></details>`}).join('')}</div>`}
+function reConj(focus){const y=window.scrollY,lk=$('#lk'),lkv=lk?lk.value:'',shown=!!($('#lkout')&&$('#lkout').innerHTML);
+  rConjSetup();if(lkv){$('#lk').value=lkv;if(shown)showVerb(lkv)}window.scrollTo(0,y);const f=focus&&document.getElementById(focus);f&&f.focus({preventScroll:true})}
+function parseVerbInput(t){const out=[];for(const part of String(t).split(/[;\n]/)){if(part.includes('=')){const i=part.indexOf('=');out.push([part.slice(0,i).trim(),part.slice(i+1).trim()])}else for(const x of part.split(','))out.push([x.trim(),''])}return out.filter(x=>x[0])}
+function vlAddVerbs(l,entries){let added=0;const bad=[];
+  for(const [raw,hu] of entries){const c=conjugate(raw);if(!c){bad.push(raw);continue}const ex=l.verbs.find(v=>v.fr===c.display);
+    if(ex){if(hu)ex.hu=hu;continue}l.verbs.push({fr:c.display,hu:hu||verbHu(c.display)});added++}
+  return{added,bad}}
+ACT.newvl=a=>{const used=new Set(S.verbLists.map(l=>l.name));let n=S.verbLists.length+1;while(used.has('Igelista '+n))n++;
+  const l={id:'v'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),name:'Igelista '+n,verbs:[]};S.verbLists.push(l);
+  if(a.dataset.v)vlAddVerbs(l,[[a.dataset.v,'']]);S.settings.conjSrc.push('vl:'+l.id);DETOPEN['vl:'+l.id]=true;save();reConj(a.dataset.v?'':'vlin-'+l.id);
+  if(!a.dataset.v){const d=document.querySelector(`[data-keep="vl:${l.id}"]`);d&&d.scrollIntoView({behavior:'smooth',block:'center'})}toast(`„${l.name}” létrehozva${a.dataset.v?` – benne: ${a.dataset.v}`:''}.`)};
+ACT.vladd=a=>{const l=vlFind(a.dataset.l);if(!l)return;const inp=document.getElementById('vlin-'+l.id);const fromInput=!a.dataset.v;
+  const entries=fromInput?parseVerbInput(inp?inp.value:''):[[a.dataset.v,'']];if(!entries.length){toast('Írj be egy igét (főnévi igenév, pl. prendre).');return}
+  const {added,bad}=vlAddVerbs(l,entries);save();reConj(fromInput?'vlin-'+l.id:'');
+  if(fromInput&&bad.length){const i=document.getElementById('vlin-'+l.id);if(i)i.value=bad.join(', ')}
+  toast(bad.length?`Nem ismerem fel igeként: ${bad.join(', ')}`:added?`${added} ige hozzáadva: ${l.name}`:'Már benne van a listában.')};
+ACT.vlrm=a=>{const l=vlFind(a.dataset.l);if(!l)return;l.verbs=l.verbs.filter(v=>v.fr!==a.dataset.v);save();reConj()};
+ACT.vlaskdel=a=>{CONFIRM='vl:'+a.dataset.l;reConj()};
+ACT.vlcancel=()=>{CONFIRM=null;reConj()};
+ACT.vldel=a=>{const id=a.dataset.l;S.verbLists=S.verbLists.filter(l=>l.id!==id);S.settings.conjSrc=S.settings.conjSrc.filter(x=>x!=='vl:'+id);CONFIRM=null;save();reConj();toast('Igelista törölve.')};
+document.addEventListener('input',e=>{const id=e.target.dataset&&e.target.dataset.vlname;if(!id)return;const l=vlFind(id);if(!l)return;l.name=e.target.value.trim()||l.name;save();
+  const ch=document.querySelector(`[data-vlchip="${CSS.escape(id)}"] .vln`);if(ch)ch.textContent=l.name;const sm=e.target.closest('details');const b=sm&&sm.querySelector('summary b');if(b)b.textContent=l.name});
 ACT.lookup=()=>{const v=$('#lk').value;if(!v.trim())return;showVerb(v)};
 ACT.showverb=a=>{$('#lk').value=a.dataset.v;showVerb(a.dataset.v);$('#lkout').scrollIntoView({behavior:'smooth',block:'start'})};
 
@@ -933,6 +975,7 @@ ACT.retry=()=>{const m=[...SES.mistakes.values()].map(({k,w,v,tense})=>({k,w,v,t
 /* billentyűzet */
 document.addEventListener('keydown',e=>{const tag=(e.target.tagName||'').toLowerCase();
   if(e.key==='Enter'&&e.target.id==='lk'){e.preventDefault();ACT.lookup();return}
+  if(e.key==='Enter'&&e.target.dataset&&e.target.dataset.vladd){e.preventDefault();ACT.vladd({dataset:{l:e.target.dataset.vladd}});return}
   if(!SES||SES.pos>=SES.queue.length)return;const m=SES.mode;
   if(m==='kartyak'){if(e.key===' '&&tag!=='button'){e.preventDefault();ACT.flip()}else if($('#flip')&&$('#flip').classList.contains('on')){if(e.key==='1'||e.key==='ArrowLeft')ACT.cardno();else if(e.key==='2'||e.key==='ArrowRight')ACT.cardyes()}}
   else if(m==='kviz'){const n=+e.key;if(n>=1&&n<=4&&!SES.answered){const b=$(`.opt[data-i="${n-1}"]`);b&&ACT.opt(b)}else if(e.key==='Enter'&&SES.answered&&tag!=='button'){next()}}
