@@ -122,6 +122,15 @@ table.conj tr.playing td{background:var(--blue-soft)}
 .rdsents span{cursor:pointer;border-radius:6px;padding:1px 2px}
 .rdsents span:hover{background:#f3eee4}
 .rdsents span.playing{background:var(--blue-soft);color:var(--blue)}
+.tw{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line)}
+.tw:first-of-type{border-top:0;padding-top:4px}
+.tw .twb{display:flex;flex-direction:column;gap:4px;flex:none}
+.tw .twb .btn.sm{min-width:44px;padding:6px 8px}
+.tw .twt{flex:1;min-width:0}
+.tw .twt b{display:block;font-size:16.5px;line-height:1.4;border-radius:6px}
+.tw.playing .twt b{background:var(--blue-soft);color:var(--blue)}
+.tw .twt .pill{margin-top:4px}
+.tw .twh,.tw .twe,.tw .twn{font-size:14px;line-height:1.4;margin-top:3px}
 .mnemo{background:#f3f0ff;border-radius:12px;padding:10px 12px;margin-top:10px;font-size:14.5px}
 .mnemo.empty{background:none;padding:0}
 .mnemo .mtext{margin-top:4px}
@@ -172,6 +181,7 @@ pre.code{background:#fff;border-radius:10px;padding:10px;overflow:auto;font-size
   <footer class="ver">Mon Français · v__APP_VERSION__</footer>
 </div>
 <div class="toast" id="toast" role="status"></div>
+<script src="/twisters.js?v=__APP_VERSION__" charset="utf-8"></script>
 <script>
 'use strict';
 const $=s=>document.querySelector(s);
@@ -752,7 +762,8 @@ function rReader(){
   app.innerHTML=`${back}<h1 class="mt">📢 Felolvasó</h1><p class="muted">Írj vagy másolj be bármilyen francia szöveget, és felolvasom. Egy mondatra koppintva csak azt hallod.</p>
   <div class="card"><textarea id="rdtext" class="t rdtext" rows="6" maxlength="${RD_MAX}" lang="fr" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Bonjour ! Je m'appelle Anna et j'apprends le français.">${esc(RDTXT)}</textarea>${accentBar()}
   <div class="row mt"><button class="btn" data-act="rdplay">▶ Felolvasás</button><button class="btn ghost" data-act="rdplay" data-slow="1">🐢 Lassan</button><button class="btn light" data-act="rdstop">⏹ Állj</button><span class="small muted" id="rdcount"></span></div>
-  <div class="rdsents" id="rdsents"></div></div>`;
+  <div class="rdsents" id="rdsents"></div></div>
+  ${twCard()}`;
   const ta=$('#rdtext');ta.oninput=()=>{RDTXT=ta.value;rdSave();rdCount()};rdCount()}
 function rdCount(){const el=$('#rdcount');if(el)el.textContent=RDTXT.length>RD_MAX*.8?`${RDTXT.length} / ${RD_MAX}`:''}
 ACT.rdplay=a=>{const list=rdSplit(RDTXT);if(!list.length){toast('Írj be egy francia szöveget.');$('#rdtext').focus();return}
@@ -760,7 +771,20 @@ ACT.rdplay=a=>{const list=rdSplit(RDTXT);if(!list.length){toast('Írj be egy fra
   const spans=[...box.children],slow=!!a.dataset.slow;
   sayAll(list,i=>{spans.forEach((x,j)=>x.classList.toggle('playing',j===i))},slow)};
 ACT.rdone=a=>{const box=$('#rdsents');[...box.children].forEach(x=>x.classList.toggle('playing',x===a));say(a.textContent).then(()=>a.classList.remove('playing'))};
-ACT.rdstop=()=>{speechStop();$$('#rdsents span').forEach(x=>x.classList.remove('playing'))};
+ACT.rdstop=()=>{speechStop();$$('#rdsents span,.tw').forEach(x=>x.classList.remove('playing'))};
+/* nyelvtörők (virelangues): az adatok a /twisters.js fájlban (TWISTERS, betűnként); ▶ felolvassa, 🐢 lassan.
+   A választott betű az oldal elhagyása után is megmarad (sessionStorage). */
+let TWL=(()=>{try{return sessionStorage.getItem('mf-tw')||'A'}catch(e){return'A'}})();
+function twCard(){if(typeof TWISTERS==='undefined')return'';const L=Object.keys(TWISTERS);if(!TWISTERS[TWL])TWL=L[0];
+  const n=L.reduce((s,k)=>s+TWISTERS[k].length,0);
+  return`<div class="card" id="twcard"><h2>🌀 Nyelvtörők</h2><p class="small muted">${n} francia nyelvtörő (virelangue) a <a href="https://www.lawlessfrench.com/pronunciation/tongue-twisters/" target="_blank" rel="noopener noreferrer">Lawless French</a> gyűjteményéből, magyar és angol fordítással. ▶ felolvassa, 🐢 lassan.</p>
+  <div class="chips">${L.map(k=>`<span class="chip ${k===TWL?'on':''}" data-act="twl" data-l="${k}">${k}</span>`).join('')}</div>
+  <div id="twlist" class="mt">${twRows()}</div></div>`}
+function twRows(){return TWISTERS[TWL].map(([fr,hu,en,note,rep],i)=>`<div class="tw"><div class="twb"><button class="btn sm light" data-act="twplay" data-l="${TWL}" data-i="${i}" aria-label="Felolvasás">▶</button><button class="btn sm light" data-act="twplay" data-l="${TWL}" data-i="${i}" data-slow="1" aria-label="Lassú felolvasás">🐢</button></div>
+  <div class="twt"><b lang="fr">${esc(fr)}</b>${rep?`<span class="pill">🔁 ismételd többször, gyorsan</span>`:''}<div class="twh" lang="hu">🇭🇺 ${esc(hu)}</div><div class="twe muted" lang="en">🇬🇧 ${esc(en)}</div>${note?`<div class="twn small muted">💡 ${esc(note)}</div>`:''}</div></div>`).join('')}
+ACT.twl=a=>{TWL=a.dataset.l;try{sessionStorage.setItem('mf-tw',TWL)}catch(e){}$$('#twcard .chip').forEach(c=>c.classList.toggle('on',c===a));$('#twlist').innerHTML=twRows()};
+ACT.twplay=a=>{const t=TWISTERS[a.dataset.l][+a.dataset.i],row=a.closest('.tw');$$('.tw,#rdsents span').forEach(x=>x.classList.toggle('playing',x===row));
+  say(t[4]?Array(t[4]).fill(t[0]).join(', '):t[0],!!a.dataset.slow).then(()=>row.classList.remove('playing'))};
 
 /* ---------- gyakorlás: beállítás ---------- */
 function rSetup(mode){const M=MODES[mode],st=S.settings,words=activeWords();
