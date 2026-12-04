@@ -83,13 +83,16 @@ const voiceCache = new Map(); // token -> { at, voices }
 async function ttsVoices(token, { fresh = false } = {}) {
   const c = voiceCache.get(token);
   if (!fresh && c && Date.now() - c.at < 10 * 60e3) return c.voices;
-  const r = await fetch(`${TTS_URL}/voices`, { headers: { Authorization: `Bearer ${token}` }, redirect: 'manual', signal: AbortSignal.timeout(8000) });
+  const r = await fetch(`${TTS_URL}/voices?lang=fr`, { headers: { Authorization: `Bearer ${token}` }, redirect: 'manual', signal: AbortSignal.timeout(8000) });
   if (r.status === 401 || r.status === 403) throw httpError(400, 'invalid_token');
   if (!r.ok) throw httpError(502, 'tts_unavailable');
   const d = await r.json().catch(() => { throw httpError(502, 'tts_unavailable'); });
   const details = Array.isArray(d.details) ? d.details : (d.voices || []).map(n => ({ id: String(n).replace(/\.onnx$/, ''), lang: '', gender: '', label: String(n) }));
-  const voices = details.filter(v => /^fr/i.test(v.lang || v.id)).map(v => ({
-    id: String(v.id), lang: String(v.lang || '').replace('_', '-'), gender: v.gender === 'f' || v.gender === 'm' ? v.gender : '', label: String(v.label || v.id),
+  // Every French voice the service has, whichever engine makes it (Piper: fr_FR, OmniVoice: plain fr).
+  // Exactly fr or fr_XX: frr (Frisian) and the like are other languages.
+  const french = v => /^fr([_-]|$)/i.test(v.lang || '') || (!v.lang && /^fr[_-]/i.test(v.id));
+  const voices = details.filter(french).map(v => ({
+    id: String(v.id), lang: /^fr$/i.test(v.lang || '') ? 'fr-FR' : String(v.lang || '').replace('_', '-'), gender: v.gender === 'f' || v.gender === 'm' ? v.gender : '', label: String(v.label || v.id),
   }));
   voiceCache.set(token, { at: Date.now(), voices });
   return voices;
@@ -208,7 +211,7 @@ const api = {
     const rate = Math.min(1.5, Math.max(0.4, +url.searchParams.get('rate') || 1));
     ttsLimited(u);
     const r = await fetch(`${TTS_URL}/synthesize`, {
-      method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(30000),
+      method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(90000), // an OmniVoice voice loads its model on the first request after a pause
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
       body: JSON.stringify({ text, voice: String(url.searchParams.get('voice') || ''), rate }),
     }).catch(() => { throw httpError(502, 'tts_unavailable'); });

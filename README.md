@@ -39,12 +39,12 @@ The file was built by hand from the class notes and dictionaries in `initial-dic
 
 ### Server voices (optional)
 
-The server can proxy the Piper TTS service ([airobotika/tts](https://github.com/airobotika/tts), `https://tts.airobotika.com`), which sounds the same on every device. A user gets it either with their own token (Settings → 🖥️ Szerver hangok, or `make tts NAME=anna TOKEN=…`) or, when the admin switches it on, with the shared token in the `TTS_TOKEN` env var (`make tts NAME=anna ON=1`, `ON=0` to turn it off again, `CLEAR=1` to remove a user's own token).
+The server can proxy the TTS service ([airobotika/tts](https://github.com/airobotika/tts), `https://tts.airobotika.com`), which sounds the same on every device. A user gets it either with their own token (Settings → 🖥️ Szerver hangok, or `make tts NAME=anna TOKEN=…`) or, when the admin switches it on, with the shared token in the `TTS_TOKEN` env var (`make tts NAME=anna ON=1`, `ON=0` to turn it off again, `CLEAR=1` to remove a user's own token).
 
 - Env: `TTS_URL` (default `https://tts.airobotika.com`) and `TTS_TOKEN` (optional, shared).
 - Tokens are stored in the account file only. They never reach the browser and aren't part of the saved state or the backups.
 - `GET /api/tts?text=&voice=&rate=` returns WAV audio that the browser caches for 30 days, with a limit of 600 requests per user per 10 minutes. `make users` shows who has TTS access.
-- Only French voices are offered. Canadian French exists only as a browser voice (Piper has none).
+- Every French voice of the service is offered, whichever engine makes it: the Piper voices (fast) and the OmniVoice voices (more expressive; the first sentence after a pause can take about 20 seconds while the model loads). Canadian French exists only as a browser voice.
 
 ## Admin commands
 
