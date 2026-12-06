@@ -77,13 +77,21 @@ async function userInvites(u) {
    (`make tts NAME=… ON=1`). Tokens stay on the server; the browser only gets audio. */
 const TTS_URL = (process.env.TTS_URL || 'https://tts.airobotika.com').replace(/\/+$/, '');
 const TTS_TOKEN = process.env.TTS_TOKEN || '';
+// Cloudflare Access service-token headers. Required once the Access policy in front of
+// tts.airobotika.com demands a service token instead of bypassing everyone. Sent only when both
+// are set, so a direct/LAN TTS_URL keeps working without them.
+const CF_ACCESS_CLIENT_ID = process.env.CF_ACCESS_CLIENT_ID || '';
+const CF_ACCESS_CLIENT_SECRET = process.env.CF_ACCESS_CLIENT_SECRET || '';
+const cfAccessHeaders = () => (CF_ACCESS_CLIENT_ID && CF_ACCESS_CLIENT_SECRET)
+  ? { 'CF-Access-Client-Id': CF_ACCESS_CLIENT_ID, 'CF-Access-Client-Secret': CF_ACCESS_CLIENT_SECRET }
+  : {};
 const TTS_MAX_TEXT = 300;
 const ttsTokenOf = acc => (acc && acc.tts && (acc.tts.token || (acc.tts.enabled && TTS_TOKEN))) || '';
 const voiceCache = new Map(); // token -> { at, voices }
 async function ttsVoices(token, { fresh = false } = {}) {
   const c = voiceCache.get(token);
   if (!fresh && c && Date.now() - c.at < 10 * 60e3) return c.voices;
-  const r = await fetch(`${TTS_URL}/voices?lang=fr`, { headers: { Authorization: `Bearer ${token}` }, redirect: 'manual', signal: AbortSignal.timeout(8000) });
+  const r = await fetch(`${TTS_URL}/voices?lang=fr`, { headers: { Authorization: `Bearer ${token}`, ...cfAccessHeaders() }, redirect: 'manual', signal: AbortSignal.timeout(8000) });
   if (r.status === 401 || r.status === 403) throw httpError(400, 'invalid_token');
   if (!r.ok) throw httpError(502, 'tts_unavailable');
   const d = await r.json().catch(() => { throw httpError(502, 'tts_unavailable'); });
@@ -212,7 +220,7 @@ const api = {
     ttsLimited(u);
     const r = await fetch(`${TTS_URL}/synthesize`, {
       method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(90000), // an OmniVoice voice loads its model on the first request after a pause
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, ...cfAccessHeaders() },
       body: JSON.stringify({ text, voice: String(url.searchParams.get('voice') || ''), rate }),
     }).catch(() => { throw httpError(502, 'tts_unavailable'); });
     if (!r.ok) throw httpError(r.status === 401 || r.status === 403 ? 403 : 502, r.status === 401 || r.status === 403 ? 'invalid_token' : 'tts_failed');

@@ -10,6 +10,10 @@ services:
       # Optional server voices (Piper, github.com/airobotika/tts). TTS_TOKEN is the shared token for `make tts NAME=… ON=1`.
       - TTS_URL=${TTS_URL:-https://tts.airobotika.com}
       - TTS_TOKEN=${TTS_TOKEN:-}
+      # Cloudflare Access service token for tts.airobotika.com. Required once its Access policy
+      # demands a service token instead of bypassing everyone. Empty = sent on no request.
+      - CF_ACCESS_CLIENT_ID=${CF_ACCESS_CLIENT_ID:-}
+      - CF_ACCESS_CLIENT_SECRET=${CF_ACCESS_CLIENT_SECRET:-}
     volumes:
       # Named volume -> survives redeploys, rebuilds and container restarts
       - mon-francais-data:/data
