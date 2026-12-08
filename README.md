@@ -83,8 +83,8 @@ User names are passed as `NAME=`, not `USER=`, because `USER` is already your sh
 
 ### Upgrading from the single-user version
 
-The old server data (`/data/state.json`) is still in the volume. Register your daughter's account with an invite, then run `make import-legacy NAME=<her-username>`.
-If her browser still has the old local copy, it is also moved into her account the first time she logs in on that device.
+The old server data (`/data/state.json`) is still in the volume. Register the original user's account with an invite, then run `make import-legacy NAME=<username>`.
+If that user's browser still has the old local copy, it is also moved into their account the first time she logs in on that device.
 
 ## Data & persistence
 
@@ -120,3 +120,11 @@ make dev     # same, restarts on changes
 make test    # conjugation engine test + end-to-end smoke test (throwaway data dir)
 make up / make down / make logs   # docker compose
 ```
+
+## License
+
+Copyright (C) 2026 A.I. Robotika Kft.
+
+Mon Français is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version. See [LICENSE](LICENSE).
+
+If you run a modified version as a network service, the AGPL requires you to offer its source code to your users. The footer's "Forráskód" link does this for this repository; point it at your own fork if you change the code.
