@@ -681,7 +681,7 @@ function rHome(){const words=activeWords();const learned=words.filter(w=>maxBox(
 /* ---------- külső anyagok ----------
    Válogatott francia tanulóoldalak (főleg gyerekeknek), magyar leírással; a linkek új ablakban nyílnak. */
 // Két korosztály: gyerekeknek és 14 év felettieknek; a választás a munkamenet idejére megmarad.
-const RES_MF='https://mon-francais.neurocircuit.xyz/';
+const RES_MF=location.origin+'/';
 const RESOURCES={
  kids:{label:'🧒 Gyerekeknek',intro:'Válogatott francia oldalak, mesék és videók gyerekeknek.',groups:[
  {h:'⭐ A legjobb kiindulópontok',items:[
