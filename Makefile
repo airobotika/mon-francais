@@ -51,8 +51,9 @@ logs: ## Follow docker compose logs
 shell: ## Open a shell in the compose container
 	docker compose exec $(SERVICE) sh
 
-test: ## Run the conjugation engine test and the smoke test (throwaway data dir)
+test: ## Run the conjugation engine test, the backup pruning test and the smoke test (throwaway data dir)
 	node scripts/conj-test.js
+	node scripts/backup-test.js
 	sh scripts/smoke-test.sh
 
 # ---------- admin ----------

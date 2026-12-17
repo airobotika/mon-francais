@@ -7,7 +7,7 @@
 //   invites/<CODE>.json             { code, note, createdAt, expiresAt, usedBy, usedAt, createdBy }  (createdBy: null = admin CLI)
 //   sessions/<sha256(token)>.json   { username, createdAt, expiresAt }
 //   users/<username>/state.json     { json, updatedAt, savedAt }
-//   users/<username>/backups/state-YYYY-MM-DD.json   (one per day, kept forever)
+//   users/<username>/backups/state-YYYY-MM-DD.json   (one per active day; the newest BACKUP_KEEP_DAYS are kept)
 const fs = require('fs');
 const fsp = fs.promises;
 const path = require('path');
@@ -24,6 +24,9 @@ for (const d of Object.values(DIRS)) fs.mkdirSync(d, { recursive: true });
 
 const DAY = 86400e3;
 const SESSION_DAYS = 365;
+// Daily backups older than this many are deleted when a new one is written.
+const BACKUP_KEEP_DAYS = Math.max(1, parseInt(process.env.BACKUP_KEEP_DAYS ?? '30', 10) || 30);
+const BACKUP_RE = /^state-\d{4}-\d{2}-\d{2}\.json$/;
 
 /* ---------- helpers ---------- */
 async function readJson(file) {
@@ -197,6 +200,12 @@ async function deleteUserSessions(username) {
 /* ---------- per-user app state ---------- */
 const userDir = u => path.join(DIRS.users, u);
 const readState = u => readJson(path.join(userDir(u), 'state.json'));
+// Keep only the newest BACKUP_KEEP_DAYS daily backups; filenames sort by date, so the tail is oldest-first.
+async function pruneBackups(dir) {
+  const names = (await fsp.readdir(dir)).filter(n => BACKUP_RE.test(n)).sort();
+  const excess = names.slice(0, Math.max(0, names.length - BACKUP_KEEP_DAYS));
+  await Promise.all(excess.map(n => fsp.rm(path.join(dir, n), { force: true })));
+}
 const queues = new Map(); // serialize writes per user
 function writeState(u, doc) {
   const run = async () => {
@@ -205,6 +214,7 @@ function writeState(u, doc) {
     const data = JSON.stringify(doc);
     await writeJson(path.join(dir, 'state.json'), data);
     await writeJson(path.join(dir, 'backups', `state-${new Date().toISOString().slice(0, 10)}.json`), data);
+    await pruneBackups(path.join(dir, 'backups')).catch(() => {});
   };
   const p = (queues.get(u) || Promise.resolve()).then(run, run);
   queues.set(u, p);
@@ -213,10 +223,10 @@ function writeState(u, doc) {
 const pendingWrites = () => Promise.allSettled([...queues.values()]);
 
 module.exports = {
-  DATA_DIR, DIRS, MIN_PASSWORD, normUser, validUsername, verifyPassword, randomPassword,
+  DATA_DIR, DIRS, MIN_PASSWORD, BACKUP_KEEP_DAYS, normUser, validUsername, verifyPassword, randomPassword,
   getUser, createUser, setPassword, deleteUser, listUsers, setTts,
   normInvite, createInvite, getInvite, inviteUsable, markInviteUsed, revokeInvite, listInvites,
   USER_INVITE_LIMIT, countsTowardLimit, listUserInvites, createUserInvite, revokeUserInvite,
   createSession, getSession, deleteSession, deleteUserSessions,
-  userDir, readState, writeState, pendingWrites, readJson, writeJson,
+  userDir, readState, writeState, pendingWrites, readJson, writeJson, pruneBackups,
 };
