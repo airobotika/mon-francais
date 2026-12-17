@@ -10,7 +10,7 @@ node -e '
 require("http").createServer((q, s) => {
   const ok = /^Bearer (shared1|own1)$/.test(q.headers.authorization || "");
   if (!ok) { s.writeHead(401); return s.end("{}"); }
-  if (q.url === "/voices") { s.writeHead(200, {"Content-Type": "application/json"}); return s.end(JSON.stringify({voices: ["fr_FR-siwis-medium.onnx"], details: [{id: "fr_FR-siwis-medium", lang: "fr_FR", gender: "f", label: "Siwis"}, {id: "hu_HU-anna-medium", lang: "hu_HU", gender: "f", label: "Anna"}]})); }
+  if (q.url.startsWith("/voices")) { s.writeHead(200, {"Content-Type": "application/json"}); return s.end(JSON.stringify({voices: ["fr_FR-siwis-medium.onnx"], details: [{id: "fr_FR-siwis-medium", lang: "fr_FR", gender: "f", label: "Siwis"}, {id: "hu_HU-anna-medium", lang: "hu_HU", gender: "f", label: "Anna"}]})); }
   if (q.url === "/synthesize" && q.method === "POST") { s.writeHead(200, {"Content-Type": "audio/wav"}); return s.end("RIFFfakewav"); }
   s.writeHead(404); s.end();
 }).listen(+process.argv[1]);' "$TTS_PORT" & TPID=$!
@@ -79,7 +79,7 @@ check "$(code -b "$DATA_DIR/cb" "$B/api/me")" 401 "session gone after logout"
 node cli.js users | grep -q '^anna' || fail "cli users"; echo "ok  cli lists users"
 check "$(code --path-as-is "$B/../store.js")" 404 "no path traversal"
 V=$(node -p 'require("./package.json").version')
-curl -s "$B/login" | grep -q "v$V</footer>" || fail "login page shows version"; echo "ok  login page shows v$V"
-curl -s -b "$DATA_DIR/cc" "$B/" | grep -q "v$V</footer>" || fail "app shows version"; echo "ok  app page shows v$V"
+curl -s "$B/login" | grep -q "v$V ·" || fail "login page shows version"; echo "ok  login page shows v$V"
+curl -s -b "$DATA_DIR/cc" "$B/" | grep -q "v$V ·" || fail "app shows version"; echo "ok  app page shows v$V"
 curl -s "$B/health" | grep -q "\"version\":\"$V\"" || fail "health reports version"; echo "ok  /health reports version"
 echo "All good."
