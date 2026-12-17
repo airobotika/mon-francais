@@ -1,0 +1,59 @@
+# Version bump, PR-based (MONFR-11). The org ruleset rejects bot pushes to main,
+# so: push to main -> bump on release/next -> open/update "Release vX.Y.Z [skip bump]" PR;
+# merging that PR -> tag job tags main. "#minor"/"#major" in PR title bumps more.
+# Needs repo Settings -> Actions -> General -> "Allow GitHub Actions to create and approve pull requests" = on.
+name: Version bump
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+  pull-requests: write
+concurrency:
+  group: version-bump
+  cancel-in-progress: false
+jobs:
+  bump:
+    if: ${{ !contains(github.event.head_commit.message, '[skip bump]') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with: { ref: main, fetch-depth: 0 }
+      - uses: actions/setup-node@v7
+        with: { node-version: 22 }
+      - name: Pick bump level
+        id: level
+        env: { MSG: "${{ github.event.head_commit.message }}" }
+        run: |
+          level="patch"
+          if printf '%s' "$MSG" | grep -qi '#major'; then level=major
+          elif printf '%s' "$MSG" | grep -qi '#minor'; then level=minor; fi
+          echo "level=$level" >> "$GITHUB_OUTPUT"
+      - name: Bump on release/next, open or update release PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LEVEL: ${{ steps.level.outputs.level }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -C release/next
+          v=$(npm version "$LEVEL" --no-git-tag-version)
+          title="Release ${v} [skip bump]"
+          git commit -am "$title"
+          git push --force origin release/next
+          body="Automated bump to ${v} (${LEVEL}) after ${GITHUB_SHA::7}. Merging tags main as ${v}."
+          pr=$(gh pr list --head release/next --base main --state open --json number --jq '.[0].number // empty')
+          if [ -n "$pr" ]; then gh pr edit "$pr" --title "$title" --body "$body"
+          else gh pr create --head release/next --base main --title "$title" --body "$body"; fi
+  tag:
+    if: ${{ contains(github.event.head_commit.message, '[skip bump]') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with: { ref: "${{ github.sha }}", fetch-depth: 0 }
+      - name: Tag main with package.json version
+        run: |
+          v="v$(node -p "require('./package.json').version")"
+          if git rev-parse -q --verify "refs/tags/${v}" >/dev/null; then echo "${v} exists"; exit 0; fi
+          git tag "${v}" "${GITHUB_SHA}"
+          git push origin "${v}"
