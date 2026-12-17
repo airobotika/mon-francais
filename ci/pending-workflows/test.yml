@@ -1,0 +1,28 @@
+name: tests
+
+# Staged per TERRA-14 (founder decision 2026-12-08): agents never push to
+# .github/workflows/. A human moves this file to .github/workflows/test.yml
+# at merge time. Until then it does not run.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # The app has zero npm dependencies and no lockfile, so there is no
+      # install step. make test runs the conjugation tests (scripts/conj-test.js)
+      # and the smoke test (scripts/smoke-test.sh); ubuntu-latest provides
+      # make and curl out of the box.
+      - name: make test
+        run: make test

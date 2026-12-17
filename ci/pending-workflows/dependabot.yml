@@ -1,0 +1,19 @@
+# Staged per TERRA-14 (founder decision 2026-12-08): a human moves this file
+# to .github/dependabot.yml at merge time. Until then Dependabot does not run.
+#
+# Monthly update checks for:
+#   - github-actions: the action pins used by .github/workflows/ (checkout,
+#     setup-node) and by the staged ci/pending-workflows/test.yml once placed.
+#   - docker: the base image in the Dockerfile (node:22-alpine), so the
+#     runtime image picks up base-image security updates.
+
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+  - package-ecosystem: "docker"
+    directory: "/"
+    schedule:
+      interval: "monthly"
