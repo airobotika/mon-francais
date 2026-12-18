@@ -100,8 +100,45 @@ Everything is stored in the named volume `mon-francais-data`, mounted at `/data`
 
 The volume survives redeploys, rebuilds and restarts. Never choose "delete volumes" when removing the resource.
 If you use the **Dockerfile** build pack instead, add a Persistent Storage entry for `/data`.
-For off-server safety, enable Coolify backups or copy `/data` elsewhere now and then.
+Off-server backup, retention, failure alerting and restore are automatic and documented in [Operations](#operations-backup-and-restore) below (MONFR-7).
 Users can also download their own backup from Settings → "Mentés letöltése".
+
+## Operations: backup and restore
+
+monfrancais.hu runs as the Coolify app `mon-francais` on the server **neuro**. All user data lives in the Docker volume `kfy12vc4abtwfhxa4r4f5otv_mon-francais-data`. The app's own daily snapshots sit inside that same volume, so losing the volume or the disk would lose everything. MONFR-7 adds an off-server nightly backup and a proven restore.
+
+### Nightly backup
+
+- Job: `/home/csiszi/bin/monfrancais-backup.sh` on the server **niko**, run by cron every night at 04:50 (Budapest). The same script is kept in this repo at `scripts/monfrancais-backup.sh`; the niko copy is the live one. Change both together.
+- How it works: a throwaway `alpine` container mounts the volume read-only on neuro and tars it over ssh to `niko:/mnt/backup/monfrancais/monfrancais-<UTC-timestamp>.tar`. The app keeps running during the copy. The directory is mode 700 on purpose: the archives hold password hashes, session tokens and user data.
+- Integrity: the script lists the tar and compares its file count with the volume's, counted right after the copy. A mismatch fails the run.
+- Retention: archives older than 14 days are deleted every night.
+- Failures are never silent: a failed run, an empty volume or a newest archive older than 36 hours sends a message to the Discord channel `#general`. The run log is `/mnt/backup/logs/monfrancais-backup.log` on niko.
+- The backup is independent of the restic off-site repo on neuro; it does not touch it.
+
+### Restore
+
+To verify or restore from the newest archive (both live on niko):
+
+1. Copy it to neuro: `scp /mnt/backup/monfrancais/monfrancais-<stamp>.tar neuro:/tmp/`
+2. Extract to a scratch dir: `mkdir -p /tmp/monfr-restore && tar xf /tmp/monfrancais-<stamp>.tar -C /tmp/monfr-restore`
+3. Start a throwaway container from the same image the live app uses (see `docker ps` on neuro; the image is `kfy12vc4abtwfhxa4r4f5otv_app:<sha>`), with the scratch dir at `/data`:
+   `docker run -d --name monfr-restore -p 127.0.0.1:3999:3000 -v /tmp/monfr-restore:/data -e DATA_DIR=/data <image>`
+4. Health: `curl http://127.0.0.1:3999/health` must return `{"ok":true,...}` with HTTP 200.
+5. Login: restored accounts keep their original scrypt hashes, so every known user's password works as before. Without knowing a user's password, create a test account in the container and log in with it:
+   `docker exec -e DATA_DIR=/data monfr-restore node cli.js create-user restore-check <password>` then `POST /api/login` with that username/password; expect HTTP 200 and a session cookie.
+6. Clean up when done: `docker rm -f monfr-restore && rm -rf /tmp/monfr-restore /tmp/monfrancais-<stamp>.tar`. The scratch copy holds real user data, so delete it.
+
+To restore the live volume itself: stop the app, replace the volume's contents from a verified archive, start the app. Always run the throwaway drill first; never overwrite the live volume from an unverified archive.
+
+### Restore drill, 2026-12-18
+
+Run against `monfrancais-20261218-035001.tar` (7,877,120 bytes), the newest archive at drill time:
+
+- `/health` returned HTTP 200, `{"ok":true,"version":"1.1.16"}`.
+- All four account files and all four user state files were restored byte-identical (sha256 matched against the live volume).
+- A test account created inside the restored container logged in: `/api/login` HTTP 200, `/api/me` with the session cookie HTTP 200. A wrong-password control returned HTTP 401.
+- An earlier drill (archive `monfrancais-20261217-173446.tar`) also registered a new user with a restored, unused invite code, proving the invite flow works from backup data.
 
 ## Versioning
 
