@@ -73,6 +73,24 @@ check "$(code -b "$DATA_DIR/ca" "$B/api/tts?text=bonjour")" 403 "tts refused aft
 
 check "$(code -X POST -H "$J" -d '{"username":"anna","password":"wrong"}' "$B/api/login")" 401 "wrong password rejected"
 check "$(code -c "$DATA_DIR/ca2" -X POST -H "$J" -d '{"username":"ANNA","password":"secret1"}' "$B/api/login")" 200 "login (case-insensitive username)"
+
+# MONFR-5: the login limiter keys on CF-Connecting-IP (the real visitor, set by Cloudflare and
+# trusted only when the X-Forwarded-For peer Traefik recorded is a published Cloudflare IP),
+# never on the edge IP itself. 203.0.113.x / 198.51.100.x / 2001:db8:: are documentation
+# ranges (RFC 5737/7326/3849); 104.16.100.52 is inside Cloudflare's 104.16.0.0/13.
+CFH='CF-Connecting-IP: 203.0.113.77'; CFE='X-Forwarded-For: 104.16.100.52'; NOBODY='{"username":"nobody","password":"wrong"}'
+R=
+for i in 1 2 3 4 5 6 7 8 9 10 11; do R=$(code -X POST -H "$J" -H "$CFH" -H "$CFE" -d "$NOBODY" "$B/api/login"); done
+check "$R" 429 "11th bad login from one visitor is rate-limited (keyed on CF-Connecting-IP)"
+check "$(code -X POST -H "$J" -H "$CFH" -H "$CFE" -d "$NOBODY" "$B/api/login")" 429 "the rate-limited visitor stays limited"
+check "$(code -X POST -H "$J" -H 'CF-Connecting-IP: 203.0.113.78' -H "$CFE" -d "$NOBODY" "$B/api/login")" 401 "a second visitor behind the same edge is not locked out"
+check "$(code -X POST -H "$J" -H 'CF-Connecting-IP: 2001:db8::1' -H "$CFE" -d "$NOBODY" "$B/api/login")" 401 "IPv6 visitor via Cloudflare is limited per address, not refused"
+check "$(code -X POST -H "$J" -H 'CF-Connecting-IP: 203.0.113.99' -H 'X-Forwarded-For: 198.51.100.7' -d "$NOBODY" "$B/api/login")" 403 "forged CF-Connecting-IP behind a non-Cloudflare peer is refused"
+check "$(code -X POST -H "$J" -H 'CF-Connecting-IP: 203.0.113.99' -H "$CFE" -d "$NOBODY" "$B/api/login")" 401 "the same header value is trusted when the peer really is Cloudflare"
+check "$(code -X POST -H "$J" -H 'CF-Connecting-IP: 203.0.113.99' -d "$NOBODY" "$B/api/login")" 403 "CF-Connecting-IP without any X-Forwarded-For is refused"
+check "$(code -X POST -H "$J" -H 'CF-Connecting-IP: 203.0.113.80' -H "$CFE" -d '{"username":"bela","password":"secret2"}' "$B/api/login")" 200 "successful login through simulated Cloudflare works"
+check "$(code -X POST -H "$J" -d "$NOBODY" "$B/api/login")" 401 "plain request without Cloudflare headers falls back to the socket address"
+
 node cli.js passwd anna newpass1 >/dev/null
 check "$(code -b "$DATA_DIR/ca" "$B/api/state")" 401 "password reset logs out sessions"
 check "$(code -b "$DATA_DIR/cb" -X POST -H "$J" -d '{}' "$B/api/logout")" 200 "logout"
