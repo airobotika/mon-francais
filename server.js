@@ -15,8 +15,34 @@ const MAX_BODY = 10 * 1024 * 1024;
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json' };
 
+// MONFR-6: security headers, set in the app rather than at the edge (Cloudflare) so they are
+// versioned with the code and survive a domain or proxy move. The CSP keeps 'unsafe-inline'
+// for script and style as a deliberate first step: index.html and login.html carry inline
+// <script>/<style> blocks; a per-request nonce is the follow-up hardening step. Resources:
+// Google Fonts stylesheets (style-src), gstatic fonts (font-src), same-origin icons and the
+// airobotika logo (img-src), the silent-WAV data: URI and blob: TTS audio (media-src/data:),
+// same-origin fetch() only (connect-src). No iframes, workers or plugins are used.
+const CSP = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline'",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src 'self' https://fonts.gstatic.com",
+  "img-src 'self' data:",
+  "connect-src 'self'",
+  "media-src 'self' blob: data:",
+  "object-src 'none'",
+  "frame-ancestors 'self'",
+  "base-uri 'self'",
+  "form-action 'self'",
+].join('; ');
+// One year, well past the 15552000 (180 day) floor; no includeSubDomains/preload until every
+// subdomain that shares the apex is verified HTTPS-only.
+const HSTS = 'max-age=31536000';
+// The app never uses camera, microphone, geolocation, payment or USB; deny them outright.
+const PERMISSIONS_POLICY = 'camera=(), microphone=(), geolocation=(), payment=(), usb=()';
+
 function send(res, code, body, headers = {}) {
-  res.writeHead(code, { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', ...headers });
+  res.writeHead(code, { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'Strict-Transport-Security': HSTS, 'Content-Security-Policy': CSP, 'Permissions-Policy': PERMISSIONS_POLICY, ...headers });
   res.end(body);
 }
 const json = (res, code, obj, headers) => send(res, code, JSON.stringify(obj), { 'Content-Type': 'application/json', ...headers });
@@ -31,7 +57,11 @@ function cookies(req) {
   }
   return out;
 }
-const isHttps = req => req.headers['x-forwarded-proto'] === 'https' || process.env.COOKIE_SECURE === '1';
+// MONFR-6: in production the session cookie is always Secure (the Dockerfile sets
+// NODE_ENV=production; COOKIE_SECURE=1 forces it anywhere). The forwarded-proto check stays
+// only so a local plain-http dev run can still log in.
+const isProduction = process.env.NODE_ENV === 'production' || process.env.COOKIE_SECURE === '1';
+const isHttps = req => isProduction || req.headers['x-forwarded-proto'] === 'https';
 function sessionCookie(req, token, maxAgeDays) {
   return `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${Math.round(maxAgeDays * 86400)}${isHttps(req) ? '; Secure' : ''}`;
 }

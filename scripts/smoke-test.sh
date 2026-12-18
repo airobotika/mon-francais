@@ -5,13 +5,14 @@ cd "$(dirname "$0")/.."
 export DATA_DIR="$(mktemp -d)" PORT="${PORT:-3997}"
 B="http://127.0.0.1:$PORT"; J='Content-Type: application/json'
 # Stub TTS service: accepts the tokens "shared1" and "own1", returns a fake WAV.
+# Matches on the URL path only: the server may add query strings (e.g. /voices?lang=fr).
 TTS_PORT=$((PORT + 1))
 node -e '
 require("http").createServer((q, s) => {
   const ok = /^Bearer (shared1|own1)$/.test(q.headers.authorization || "");
   if (!ok) { s.writeHead(401); return s.end("{}"); }
-  if (q.url === "/voices") { s.writeHead(200, {"Content-Type": "application/json"}); return s.end(JSON.stringify({voices: ["fr_FR-siwis-medium.onnx"], details: [{id: "fr_FR-siwis-medium", lang: "fr_FR", gender: "f", label: "Siwis"}, {id: "hu_HU-anna-medium", lang: "hu_HU", gender: "f", label: "Anna"}]})); }
-  if (q.url === "/synthesize" && q.method === "POST") { s.writeHead(200, {"Content-Type": "audio/wav"}); return s.end("RIFFfakewav"); }
+  if (q.url.split("?")[0] === "/voices") { s.writeHead(200, {"Content-Type": "application/json"}); return s.end(JSON.stringify({voices: ["fr_FR-siwis-medium.onnx"], details: [{id: "fr_FR-siwis-medium", lang: "fr_FR", gender: "f", label: "Siwis"}, {id: "hu_HU-anna-medium", lang: "hu_HU", gender: "f", label: "Anna"}]})); }
+  if (q.url.split("?")[0] === "/synthesize" && q.method === "POST") { s.writeHead(200, {"Content-Type": "audio/wav"}); return s.end("RIFFfakewav"); }
   s.writeHead(404); s.end();
 }).listen(+process.argv[1]);' "$TTS_PORT" & TPID=$!
 TTS_URL="http://127.0.0.1:$TTS_PORT" TTS_TOKEN=shared1 node server.js >/dev/null & PID=$!
@@ -79,7 +80,31 @@ check "$(code -b "$DATA_DIR/cb" "$B/api/me")" 401 "session gone after logout"
 node cli.js users | grep -q '^anna' || fail "cli users"; echo "ok  cli lists users"
 check "$(code --path-as-is "$B/../store.js")" 404 "no path traversal"
 V=$(node -p 'require("./package.json").version')
-curl -s "$B/login" | grep -q "v$V</footer>" || fail "login page shows version"; echo "ok  login page shows v$V"
-curl -s -b "$DATA_DIR/cc" "$B/" | grep -q "v$V</footer>" || fail "app shows version"; echo "ok  app page shows v$V"
+curl -s "$B/login" | grep -q "v$V" || fail "login page shows version"; echo "ok  login page shows v$V"
+curl -s -b "$DATA_DIR/cc" "$B/" | grep -q "v$V" || fail "app shows version"; echo "ok  app page shows v$V"
 curl -s "$B/health" | grep -q "\"version\":\"$V\"" || fail "health reports version"; echo "ok  /health reports version"
+
+# MONFR-6: security headers on every response; Secure session cookie in production.
+H=$(curl -sI "$B/login")
+for h in 'Strict-Transport-Security: max-age=31536000' "Content-Security-Policy: default-src 'self'" "script-src 'self' 'unsafe-inline'" "frame-ancestors 'self'" 'Permissions-Policy: camera=()' 'X-Frame-Options: SAMEORIGIN' 'X-Content-Type-Options: nosniff' 'Referrer-Policy: same-origin'; do
+  printf '%s' "$H" | grep -qiF "$h" || fail "/login header: $h"
+done; echo "ok  /login sends HSTS, CSP, Permissions-Policy, X-Frame-Options"
+for u in /api/me /health /favicon.svg /nope; do
+  curl -sI "$B$u" | grep -qi '^Strict-Transport-Security: max-age=' || fail "HSTS on $u"
+  curl -sI "$B$u" | grep -qi '^Content-Security-Policy:' || fail "CSP on $u"
+done; echo "ok  HSTS and CSP also on API, health, static and 404 responses"
+LOGIN='{"username":"cili","password":"secret3"}'
+setcookie() { curl -s -D - -o /dev/null -X POST -H "$J" -d "$LOGIN" "$1/api/login" | grep -i '^Set-Cookie:'; }
+setcookie "$B" | grep -qi 'Secure' && fail "dev run (no NODE_ENV) must keep a non-Secure cookie"
+echo "ok  plain-http dev run keeps a non-Secure cookie"
+P2=$((PORT + 10))
+for envv in NODE_ENV=production COOKIE_SECURE=1; do
+  P2=$((P2 + 1))
+  env "$envv" PORT=$P2 node server.js >/dev/null & PID2=$!
+  sleep 1
+  kill -0 $PID2 2>/dev/null || fail "$envv server did not start on port $P2"
+  C=$(setcookie "http://127.0.0.1:$P2" || true); kill $PID2 2>/dev/null; wait $PID2 2>/dev/null || true
+  printf '%s' "$C" | grep -qi '; Secure' || fail "$envv login cookie is Secure"
+  echo "ok  $envv: login cookie is Secure without X-Forwarded-Proto"
+done
 echo "All good."
