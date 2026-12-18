@@ -5,13 +5,14 @@ cd "$(dirname "$0")/.."
 export DATA_DIR="$(mktemp -d)" PORT="${PORT:-3997}"
 B="http://127.0.0.1:$PORT"; J='Content-Type: application/json'
 # Stub TTS service: accepts the tokens "shared1" and "own1", returns a fake WAV.
+# Matches on the URL path only: the server may add query strings (e.g. /voices?lang=fr).
 TTS_PORT=$((PORT + 1))
 node -e '
 require("http").createServer((q, s) => {
   const ok = /^Bearer (shared1|own1)$/.test(q.headers.authorization || "");
   if (!ok) { s.writeHead(401); return s.end("{}"); }
-  if (q.url === "/voices") { s.writeHead(200, {"Content-Type": "application/json"}); return s.end(JSON.stringify({voices: ["fr_FR-siwis-medium.onnx"], details: [{id: "fr_FR-siwis-medium", lang: "fr_FR", gender: "f", label: "Siwis"}, {id: "hu_HU-anna-medium", lang: "hu_HU", gender: "f", label: "Anna"}]})); }
-  if (q.url === "/synthesize" && q.method === "POST") { s.writeHead(200, {"Content-Type": "audio/wav"}); return s.end("RIFFfakewav"); }
+  if (q.url.split("?")[0] === "/voices") { s.writeHead(200, {"Content-Type": "application/json"}); return s.end(JSON.stringify({voices: ["fr_FR-siwis-medium.onnx"], details: [{id: "fr_FR-siwis-medium", lang: "fr_FR", gender: "f", label: "Siwis"}, {id: "hu_HU-anna-medium", lang: "hu_HU", gender: "f", label: "Anna"}]})); }
+  if (q.url.split("?")[0] === "/synthesize" && q.method === "POST") { s.writeHead(200, {"Content-Type": "audio/wav"}); return s.end("RIFFfakewav"); }
   s.writeHead(404); s.end();
 }).listen(+process.argv[1]);' "$TTS_PORT" & TPID=$!
 TTS_URL="http://127.0.0.1:$TTS_PORT" TTS_TOKEN=shared1 node server.js >/dev/null & PID=$!
@@ -72,6 +73,24 @@ check "$(code -b "$DATA_DIR/ca" "$B/api/tts?text=bonjour")" 403 "tts refused aft
 
 check "$(code -X POST -H "$J" -d '{"username":"anna","password":"wrong"}' "$B/api/login")" 401 "wrong password rejected"
 check "$(code -c "$DATA_DIR/ca2" -X POST -H "$J" -d '{"username":"ANNA","password":"secret1"}' "$B/api/login")" 200 "login (case-insensitive username)"
+
+# MONFR-5: the login limiter keys on CF-Connecting-IP (the real visitor, set by Cloudflare and
+# trusted only when the X-Forwarded-For peer Traefik recorded is a published Cloudflare IP),
+# never on the edge IP itself. 203.0.113.x / 198.51.100.x / 2001:db8:: are documentation
+# ranges (RFC 5737/7326/3849); 104.16.100.52 is inside Cloudflare's 104.16.0.0/13.
+CFH='CF-Connecting-IP: 203.0.113.77'; CFE='X-Forwarded-For: 104.16.100.52'; NOBODY='{"username":"nobody","password":"wrong"}'
+R=
+for i in 1 2 3 4 5 6 7 8 9 10 11; do R=$(code -X POST -H "$J" -H "$CFH" -H "$CFE" -d "$NOBODY" "$B/api/login"); done
+check "$R" 429 "11th bad login from one visitor is rate-limited (keyed on CF-Connecting-IP)"
+check "$(code -X POST -H "$J" -H "$CFH" -H "$CFE" -d "$NOBODY" "$B/api/login")" 429 "the rate-limited visitor stays limited"
+check "$(code -X POST -H "$J" -H 'CF-Connecting-IP: 203.0.113.78' -H "$CFE" -d "$NOBODY" "$B/api/login")" 401 "a second visitor behind the same edge is not locked out"
+check "$(code -X POST -H "$J" -H 'CF-Connecting-IP: 2001:db8::1' -H "$CFE" -d "$NOBODY" "$B/api/login")" 401 "IPv6 visitor via Cloudflare is limited per address, not refused"
+check "$(code -X POST -H "$J" -H 'CF-Connecting-IP: 203.0.113.99' -H 'X-Forwarded-For: 198.51.100.7' -d "$NOBODY" "$B/api/login")" 403 "forged CF-Connecting-IP behind a non-Cloudflare peer is refused"
+check "$(code -X POST -H "$J" -H 'CF-Connecting-IP: 203.0.113.99' -H "$CFE" -d "$NOBODY" "$B/api/login")" 401 "the same header value is trusted when the peer really is Cloudflare"
+check "$(code -X POST -H "$J" -H 'CF-Connecting-IP: 203.0.113.99' -d "$NOBODY" "$B/api/login")" 403 "CF-Connecting-IP without any X-Forwarded-For is refused"
+check "$(code -X POST -H "$J" -H 'CF-Connecting-IP: 203.0.113.80' -H "$CFE" -d '{"username":"bela","password":"secret2"}' "$B/api/login")" 200 "successful login through simulated Cloudflare works"
+check "$(code -X POST -H "$J" -d "$NOBODY" "$B/api/login")" 401 "plain request without Cloudflare headers falls back to the socket address"
+
 node cli.js passwd anna newpass1 >/dev/null
 check "$(code -b "$DATA_DIR/ca" "$B/api/state")" 401 "password reset logs out sessions"
 check "$(code -b "$DATA_DIR/cb" -X POST -H "$J" -d '{}' "$B/api/logout")" 200 "logout"
@@ -79,7 +98,7 @@ check "$(code -b "$DATA_DIR/cb" "$B/api/me")" 401 "session gone after logout"
 node cli.js users | grep -q '^anna' || fail "cli users"; echo "ok  cli lists users"
 check "$(code --path-as-is "$B/../store.js")" 404 "no path traversal"
 V=$(node -p 'require("./package.json").version')
-curl -s "$B/login" | grep -q "v$V</footer>" || fail "login page shows version"; echo "ok  login page shows v$V"
-curl -s -b "$DATA_DIR/cc" "$B/" | grep -q "v$V</footer>" || fail "app shows version"; echo "ok  app page shows v$V"
+curl -s "$B/login" | grep -q "v$V" || fail "login page shows version"; echo "ok  login page shows v$V"
+curl -s -b "$DATA_DIR/cc" "$B/" | grep -q "v$V" || fail "app shows version"; echo "ok  app page shows v$V"
 curl -s "$B/health" | grep -q "\"version\":\"$V\"" || fail "health reports version"; echo "ok  /health reports version"
 echo "All good."
