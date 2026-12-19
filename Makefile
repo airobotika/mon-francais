@@ -51,9 +51,10 @@ logs: ## Follow docker compose logs
 shell: ## Open a shell in the compose container
 	docker compose exec $(SERVICE) sh
 
-test: ## Run the conjugation engine test and the smoke test (throwaway data dir)
+test: ## Run the conjugation engine test, the smoke test and the TTS cache test (throwaway data dirs)
 	node scripts/conj-test.js
 	sh scripts/smoke-test.sh
+	node scripts/tts-cache-test.js
 
 # ---------- admin ----------
 invite: ## Create an invite  [NOTE="for Anna"] [DAYS=14, 0 = never expires]

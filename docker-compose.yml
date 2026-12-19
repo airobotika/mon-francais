@@ -14,6 +14,8 @@ services:
       # demands a service token instead of bypassing everyone. Empty = sent on no request.
       - CF_ACCESS_CLIENT_ID=${CF_ACCESS_CLIENT_ID:-}
       - CF_ACCESS_CLIENT_SECRET=${CF_ACCESS_CLIENT_SECRET:-}
+      # Size cap of the spoken-audio cache in /data/tts-cache (MB, 0 = no cap). See README "Audio cache".
+      - TTS_CACHE_MAX_MB=${TTS_CACHE_MAX_MB:-512}
     volumes:
       # Named volume -> survives redeploys, rebuilds and container restarts
       - mon-francais-data:/data

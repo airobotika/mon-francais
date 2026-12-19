@@ -125,6 +125,13 @@ table.conj tr.playing td{background:var(--blue-soft)}
 .res .ext{font-size:12px;opacity:.7}
 .res p{margin:2px 0 0;font-size:14.5px}
 .res .pill{align-self:flex-start;margin-top:4px}
+.res .resh{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.res .resh .btn.sm{min-width:40px;padding:4px 8px;min-height:32px}
+.res.playing .resh a{background:var(--blue-soft);border-radius:6px}
+/* a szerver hang nem jött meg ezen a gombon: a böngészőhang szólt helyette, újra koppintva újra próbáljuk */
+.ttsretry{outline:2px dashed var(--amber);outline-offset:2px}
+button.ttsretry{position:relative}
+button.ttsretry::after{content:'↻';position:absolute;top:-8px;right:-8px;background:var(--amber);color:#fff;border-radius:99px;font-size:11px;line-height:16px;width:16px;height:16px;text-align:center}
 .rdtext{font-size:17px;line-height:1.5;resize:vertical;min-height:140px}
 .rdsents{margin-top:12px;line-height:1.7;font-size:17px}
 .rdsents span{cursor:pointer;border-radius:6px;padding:1px 2px}
@@ -575,12 +582,20 @@ function srvAudio(text,rate){const voice=srvVoice(),key=voice+'|'+rate+'|'+text;
   AUDCACHE.set(key,p);p.catch(()=>AUDCACHE.delete(key));
   if(AUDCACHE.size>300){const [k,v]=AUDCACHE.entries().next().value;AUDCACHE.delete(k);v.then(u=>URL.revokeObjectURL(u),()=>{})}
   return p}
+/* Visszajelzés a gombon (MONFR-14): ha a szerver hang nem jött meg, a legutóbb megnyomott lejátszógomb ↻ jelet kap
+   (a böngészőhang közben felolvas, az oldal használható marad); újra koppintva újra próbáljuk, sikeres szerverhangnál eltűnik. */
+const PLAYACTS=/^(say|sayk|sayw|sayrow|slow|playall|playdrill|rdplay|rdone|twplay|resplay|testvoice)$/;
+let PLAYEL=null;
+const RETRY_TITLE='A szerver hang most nem érhető el, a böngésző hangja szólt. Koppints újra, és újra megpróbálom.';
+function markRetry(el,on){if(!el||!document.contains(el))return;el.classList.toggle('ttsretry',on);
+  if(on){if(el.dataset.title0===undefined)el.dataset.title0=el.getAttribute('title')||'';el.title=RETRY_TITLE}
+  else if(el.dataset.title0!==undefined){if(el.dataset.title0)el.title=el.dataset.title0;else el.removeAttribute('title');delete el.dataset.title0}}
 let srvWarned=false;
 function srvFail(why){if(srvWarned)return;srvWarned=true;
   toast(why==='play'?'A szerver hangot nem engedte lejátszani a böngésző – koppints egyszer az oldalra, addig a böngésző hangját használom.':`A szerver hang most nem érhető el (${why}), a böngésző hangját használom.`,5000)}
 const srvRate=slow=>(slow?Math.max(.5,S.settings.rate*.7):S.settings.rate).toFixed(2);
 // Egy szöveg felolvasása; a Promise a lejátszás végén teljesül (így több alak sorban is lejátszható).
-function speak1(text,slow,gen){return new Promise(done=>{if(gen!==SPKGEN)return done();
+function speak1(text,slow,gen){const el=PLAYEL;return new Promise(done=>{if(gen!==SPKGEN)return done();
   let fin=false,guard=0;const end=()=>{if(!fin){fin=true;clearTimeout(guard);SPKEND.delete(end);done()}};SPKEND.add(end);const arm=ms=>{clearTimeout(guard);guard=setTimeout(end,ms)};arm(4000+text.length*180);
   const rate=slow?Math.max(.4,S.settings.rate*.6):S.settings.rate;
   const browser=()=>{if(gen!==SPKGEN)return end();
@@ -591,14 +606,17 @@ function speak1(text,slow,gen){return new Promise(done=>{if(gen!==SPKGEN)return 
   // Megszakított betöltés (AbortError / MEDIA_ERR_ABORTED) nem hiba; ha a szerver hang már szól, böngészőhang nem indul,
   // és ha mégis futna valami böngészőhang, a szerver hang indulásakor elhallgattatjuk.
   const server=()=>{arm(15000+text.length*180);
-    let failed=false,started=false;const fail=why=>{if(gen!==SPKGEN)return end();if(failed||started)return;failed=true;console.warn('server TTS:',why);srvFail(why);browser()};
+    let failed=false,started=false;const fail=why=>{if(gen!==SPKGEN)return end();if(failed||started)return;failed=true;console.warn('server TTS:',why);srvFail(why);markRetry(el,true);browser()};
     srvAudio(text,srvRate(slow)).then(url=>{if(gen!==SPKGEN)return end();const a=AUD_EL;AUD=a;
-      a.onplaying=()=>{if(gen!==SPKGEN)return;started=true;try{speechSynthesis.cancel()}catch(e){}UTT.clear()};
+      a.onplaying=()=>{if(gen!==SPKGEN)return;started=true;markRetry(el,false);try{speechSynthesis.cancel()}catch(e){}UTT.clear()};
       a.onended=()=>{if(a.src===url)end()};
       a.onerror=()=>{if(a.src!==url||(a.error&&a.error.code===1))return;if(started)return end();fail('lejátszási hiba')};
       a.src=url;
       const p=a.play();if(p)p.catch(e=>{if(gen!==SPKGEN)return end();if(e&&e.name==='AbortError')return;fail(e&&e.name==='NotAllowedError'?'play':(e&&e.message)||'lejátszási hiba')})},e=>fail(e.message||'hálózati hiba'))};
-  const go=()=>{if(gen!==SPKGEN)return end();if(useServer())return server();if(S.settings.engine==='server')srvFail(SRV.error||'nincs hozzáférés');browser()};
+  const go=()=>{if(gen!==SPKGEN)return end();if(useServer())return server();
+    // Szerver hangot választott, de az állapotlekérés szerint most nem elérhető: jelezzük a gombon, és újra lekérdezzük,
+    // hogy a következő koppintás már a helyreállt szerverhangot használja.
+    if(S.settings.engine==='server'){srvFail(SRV.error||'nincs hozzáférés');markRetry(el,true);loadTTS()}browser()};
   // Szerver hangot választott, de még nem tudjuk, elérhető-e: megvárjuk (legfeljebb 4 mp), nem szólunk közben böngészőhangon.
   if(S.settings.engine==='server'&&!SRVLOADED){arm(8000+text.length*180);Promise.race([TTSP||loadTTS(),new Promise(r=>setTimeout(r,4000))]).then(go)}
   else go()})}
@@ -649,7 +667,7 @@ function route(){const h=location.hash.replace('#','');speechStop();hdrVoice();i
   rHome()}
 window.addEventListener('hashchange',()=>{CONFIRM=null;route()});
 const ACT={};
-document.addEventListener('click',e=>{const a=e.target.closest('[data-act]');if(!a)return;const h=ACT[a.dataset.act];if(h){e.preventDefault();h(a,e)}});
+document.addEventListener('click',e=>{const a=e.target.closest('[data-act]');if(!a)return;const h=ACT[a.dataset.act];if(h){e.preventDefault();PLAYEL=PLAYACTS.test(a.dataset.act)?a:null;h(a,e)}});
 const back='<div class="row"><a class="btn sm light" href="#">← Vissza</a></div>';
 function chipGroup(key,opts,val){return`<div class="chips">${opts.map(o=>{const [v,l]=Array.isArray(o)?o:[o,String(o)];return`<span class="chip ${String(v)===String(val)?'on':''}" data-act="set" data-key="${key}" data-val="${v}">${esc(l)}</span>`}).join('')}</div>`}
 ACT.set=a=>{const k=a.dataset.key;let v=a.dataset.val;if(k==='size'||k==='csize')v=+v;S.settings[k]=v;save();route()};
@@ -751,8 +769,14 @@ function rResources(){const A=RESOURCES[RESAUD]||RESOURCES.kids,P=A.plan;
   app.innerHTML=`${back}<h1 class="mt">🌍 Külső anyagok</h1>
   <div class="chips mt">${Object.entries(RESOURCES).map(([k,x])=>`<span class="chip ${k===RESAUD?'on':''}" data-act="resaud" data-k="${k}">${x.label}</span>`).join('')}</div>
   <p class="muted">${A.intro} A linkek új ablakban nyílnak meg.</p>
-  ${A.groups.map(g=>`<div class="card"><h2>${g.h}</h2>${g.items.map(([n,u,who,d])=>`<div class="res">${link(n,u)}<span class="pill">${esc(who)}</span><p>${d}</p></div>`).join('')}</div>`).join('')}
+  ${A.groups.map(g=>`<div class="card"><h2>${g.h}</h2>${g.items.map(([n,u,who,d])=>`<div class="res"><div class="resh">${link(n,u)}<button class="btn sm light" data-act="resplay" data-t="${esc(resSay(n))}" aria-label="${esc(n)} – kiejtés" title="Hogyan mondják franciául?">🔊</button></div><span class="pill">${esc(who)}</span><p>${d}</p></div>`).join('')}</div>`).join('')}
   <div class="card"><h2>${P.h}</h2>${P.list?`<ol>${steps}</ol>`:`<ul>${steps}</ul>`}<p class="small">${P.tip}</p></div>`}
+/* 🔊 minden elemnél (MONFR-14): a forrás nevét olvassuk fel, ahogy franciául mondják. A leírások magyarok, azokat nem.
+   A magyar toldalékú neveknél a RES_SAY adja a kimondandó szöveget; a márkanevek betűzését a resSay igazítja. */
+const RES_SAY={'The French Experiment – mesék':'The French Experiment','TV5MONDE Enseigner – 3–5 éveseknek':'TV5MONDE Enseigner','TV5MONDE Enseigner – 6–8 éveseknek':'TV5MONDE Enseigner',
+  'TV5MONDE Enseigner – kamaszoknak':'TV5MONDE Enseigner','1jour1actu – videók':'1jour1actu, vidéos','Mauril alkalmazás':'Mauril','TV5MONDE+ – tanulás szórakozva':'TV5MONDE plus, se divertir et apprendre le français'};
+const resSay=n=>(RES_SAY[n]||n).replace(/TV5MONDE/g,'TV cinq monde').replace(/1jour1actu/g,'Un jour, une actu').replace(/\bRFI\b/g,'R F I').replace(/\s+–\s+/g,', ').replace(/[„”]/g,'');
+ACT.resplay=a=>{const row=a.closest('.res');$$('.res.playing').forEach(x=>x.classList.remove('playing'));row.classList.add('playing');say(a.dataset.t).then(()=>row.classList.remove('playing'))};
 ACT.resaud=a=>{RESAUD=a.dataset.k;try{sessionStorage.setItem('mf-res',RESAUD)}catch(e){}rResources()};
 
 /* ---------- felolvasó ----------

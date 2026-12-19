@@ -41,10 +41,23 @@ The file was built by hand from the class notes and dictionaries in `initial-dic
 
 The server can proxy the TTS service ([airobotika/tts](https://github.com/airobotika/tts), `https://tts.airobotika.com`), which sounds the same on every device. A user gets it either with their own token (Settings → 🖥️ Szerver hangok, or `make tts NAME=anna TOKEN=…`) or, when the admin switches it on, with the shared token in the `TTS_TOKEN` env var (`make tts NAME=anna ON=1`, `ON=0` to turn it off again, `CLEAR=1` to remove a user's own token).
 
-- Env: `TTS_URL` (default `https://tts.airobotika.com`) and `TTS_TOKEN` (optional, shared).
+- Env: `TTS_URL` (default `https://tts.airobotika.com`), `TTS_TOKEN` (optional, shared) and `TTS_CACHE_MAX_MB` (default 512, see "Audio cache").
 - Tokens are stored in the account file only. They never reach the browser and aren't part of the saved state or the backups.
-- `GET /api/tts?text=&voice=&rate=` returns WAV audio that the browser caches for 30 days, with a limit of 600 requests per user per 10 minutes. `make users` shows who has TTS access.
+- `GET /api/tts?text=&voice=&rate=` returns the audio (WAV or MP3, whatever the service makes). The server keeps every clip in its audio cache (below) and the browser keeps it for 30 days. Only clips that really have to be made count towards the limit of 600 per user per 10 minutes. `make users` shows who has TTS access.
 - Every French voice of the service is offered, whichever engine makes it: the Piper voices (fast) and the OmniVoice voices (more expressive; the first sentence after a pause can take about 20 seconds while the model loads). Canadian French exists only as a browser voice.
+- Play buttons: every conjugation form and table row, every tongue twister (Felolvasó page), every Külső anyagok item (🔊 speaks the resource's name the French way; the descriptions are Hungarian and are not read), plus the free-text Felolvasó.
+
+### Audio cache
+
+Each clip is made **once** by the TTS service and stored on the data volume. Replaying it never calls the service again, so a replay costs nothing and works during a TTS outage.
+
+- Where: `/data/tts-cache/<sha256>.<mp3|wav>`. The key is voice + speed (two decimals) + text, so the same sentence at another speed or in another voice is its own clip. The cache is shared by all users. Each request still checks that the user has TTS access.
+- Size cap: `TTS_CACHE_MAX_MB` (default `512`, `0` = no cap). The app logs `TTS cache: N clips, X MB, cap 512 MB` at start.
+- What gets removed: when a new clip pushes the cache over the cap, the least recently played clips are deleted until it is at 90% of the cap. A clip's file time is updated every time it is played, so this order survives restarts. A deleted clip is simply made again the next time someone plays it.
+- Expected size: the site has about 4,900 distinct things to say per voice and speed (4,104 conjugation forms, 526 base-dictionary words, 239 tongue twisters, 30 resource names). A short clip is about 26 KB of MP3 (measured on the live service in MONFR-9), so playing *everything* in one voice at normal and slow speed comes to roughly 250 MB. That fits under the default cap, so in practice nothing is ever removed. The 4 family users play only a small part of it.
+- Cost: none. The clips sit on the existing volume, and the TTS service is called less than before.
+- Safe to delete: `rm -rf /data/tts-cache` (or just part of it) loses nothing but time. Clips are made again on demand. Leave it out of backups (`tar --exclude=./tts-cache`); it is a cache, not data.
+- When the TTS service is down: cached clips still play. For a new clip the browser voice reads it instead, the button gets an amber ↻ mark ("tap again to retry"), and the page keeps working. The next tap tries the server voice again, and the mark goes away once it plays.
 
 ## Admin commands
 
@@ -96,6 +109,7 @@ Everything is stored in the named volume `mon-francais-data`, mounted at `/data`
 /data/sessions/…                                 logins (1 year, extended on use)
 /data/users/<user>/state.json                    current progress
 /data/users/<user>/backups/state-YYYY-MM-DD.json one snapshot per day, kept forever
+/data/tts-cache/<sha256>.mp3|wav                 spoken audio cache, disposable (see "Audio cache")
 ```
 
 The volume survives redeploys, rebuilds and restarts. Never choose "delete volumes" when removing the resource.
