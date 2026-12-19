@@ -98,6 +98,7 @@ login.onsubmit=e=>{e.preventDefault();submit(login,'/api/login',{username:login.
 reg.onsubmit=e=>{e.preventDefault();
   if(reg.password.value!==document.getElementById('rp2').value){showErr(reg,'A két jelszó nem egyezik.');return}
   submit(reg,'/api/register',{invite:reg.invite.value.trim(),username:reg.username.value.trim(),password:reg.password.value})};
+if('serviceWorker'in navigator)addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));
 </script>
 </body>
 </html>

@@ -35,15 +35,15 @@ h1,h2,h3{font-family:Fraunces,serif;line-height:1.15;margin:0 0 8px}
 h1{font-size:30px}h2{font-size:21px}h3{font-size:18px}
 .muted{color:var(--muted)}.small{font-size:14px}
 .card{background:var(--card);border-radius:var(--r);box-shadow:var(--shadow);padding:18px;margin-bottom:14px}
-.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
-@media(min-width:620px){.grid{grid-template-columns:repeat(3,1fr)}}
-.grid2{display:grid;grid-template-columns:1fr;gap:12px;margin-top:12px}
-@media(min-width:620px){.grid2{grid-template-columns:1fr 1fr}}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media(min-width:620px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin-top:12px}
+@media(min-width:620px){.grid2{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .tbox{background:#fbf8f2;border-radius:14px;padding:10px 12px}
 .mode{display:flex;flex-direction:column;gap:4px;padding:16px;border-radius:var(--r);background:var(--card);box-shadow:var(--shadow);text-decoration:none;color:var(--ink);border:2px solid transparent;transition:transform .12s,border-color .12s;position:relative;min-height:128px}
 .mode:hover{transform:translateY(-2px);border-color:var(--blue-soft)}
 .mode .ic{font-size:30px}
-.mode b{font-size:17px}
+.mode b{font-size:17px;overflow-wrap:anywhere}
 .mode span{font-size:13.5px;color:var(--muted)}
 .badge{position:absolute;top:12px;right:12px;background:var(--red);color:#fff!important;font-size:12px!important;font-weight:800;border-radius:99px;padding:2px 8px}
 .stats{display:flex;gap:10px;margin:8px 0 16px;flex-wrap:wrap}
@@ -117,7 +117,11 @@ table.conj tr.playing td{background:var(--blue-soft)}
 @media (max-width:480px){header.top{gap:6px}.brand{white-space:nowrap;font-size:20px;gap:8px}.iconbtn{width:38px;height:38px;flex:none}
  #hvoice .vsel{position:relative;width:38px;height:38px;flex:none;border-radius:12px;background:var(--card);box-shadow:var(--shadow);justify-content:center;font-size:19px}
  #hvoice{flex:none}#hvoice select{position:absolute;inset:0;width:100%;max-width:none;height:100%;opacity:0;cursor:pointer}}
-@media (max-width:360px){.brand{font-size:17px;gap:6px}}
+/* 320-360 px: header = brand + voice + sync + 2 buttons; the flag goes so the row fits without sideways scrolling */
+@media (max-width:360px){.brand{font-size:17px;gap:6px}.brand .flag{display:none}header.top{gap:5px}}
+img,video,canvas,svg{max-width:100%}
+.words td{overflow-wrap:anywhere}
+.stat{min-width:min(120px,100%)}
 .res{display:flex;flex-direction:column;gap:2px;padding:12px 0;border-top:1px solid var(--line)}
 .res:first-of-type{border-top:0;padding-top:4px}
 .res a{font-weight:800;font-size:16.5px;color:var(--blue);text-decoration:none}
@@ -495,7 +499,8 @@ const MNEMO={
 const USER=(document.querySelector('meta[name="mf-user"]')||{}).content||'';
 const KEY='monfrancais.v1:'+USER;
 try{const old=localStorage.getItem('monfrancais.v1');if(old&&USER&&!localStorage.getItem(KEY))localStorage.setItem(KEY,old);localStorage.removeItem('monfrancais.v1')}catch(e){}
-const toLogin=()=>location.replace('/login');
+const forgetPage=()=>{try{return'caches'in window?caches.delete('mf-pages').catch(()=>{}):Promise.resolve()}catch(e){return Promise.resolve()}};
+const toLogin=()=>{forgetPage().then(()=>location.replace('/login'))};
 function makeWord(fr,hu,type,note){fr=String(fr||'').trim();hu=String(hu||'').trim();const t=String(type||'').trim();return{id:hash(fold(norm(fr))),fr,hu,type:t,note:String(note||'').trim(),verb:detectVerb(fr,hu,t)}}
 function detectVerb(fr,hu,t){const tn=deacc(String(t||'').toLowerCase());if(tn&&/ige|verb/.test(tn))return !!verbInfo(fr,hu,false);if(tn&&!/kif|expr/.test(tn))return false;return !!verbInfo(fr,hu,true)}
 function defaultState(){return{v:1,lists:[],prog:{},settings:{size:12,csize:8,article:true,autoplay:true,rate:0.9,voice:'',tenses:['pres','pc'],cardDir:'fr',src:'smart',conjSrc:['lists','builtin'],baseOff:[],engine:'browser',serverVoice:'',dialect:'any',gender:'any',mnemo:false},mnemo:{},verbLists:[],stats:{days:{}},updatedAt:0}}
@@ -1215,6 +1220,7 @@ let S=load();
 loadBaseCached();
 if('speechSynthesis' in window){loadVoices();try{speechSynthesis.onvoiceschanged=()=>{loadVoices();hdrVoice();if(!SES&&location.hash==='#beallitasok')rSettings()}}catch(e){}}
 route();
+if('serviceWorker'in navigator)addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));
 setTimeout(()=>{initCloud();fetchBase();(TTSP||loadTTS()).then(()=>{hdrVoice();if(SRV.available&&!SES&&location.hash==='#beallitasok')rSettings()})},0);
 </script>
 </body>
