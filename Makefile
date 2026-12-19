@@ -51,8 +51,9 @@ logs: ## Follow docker compose logs
 shell: ## Open a shell in the compose container
 	docker compose exec $(SERVICE) sh
 
-test: ## Run the conjugation engine test, the smoke test and the TTS cache test (throwaway data dirs)
+test: ## Run the conjugation engine test, the PWA test, the TTS cache test and the smoke test (throwaway data dirs)
 	node scripts/conj-test.js
+	node scripts/pwa-test.js
 	sh scripts/smoke-test.sh
 	node scripts/tts-cache-test.js
 

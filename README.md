@@ -118,6 +118,18 @@ If you use the **Dockerfile** build pack instead, add a Persistent Storage entry
 For off-server safety, enable Coolify backups or copy `/data` elsewhere now and then.
 Users can also download their own backup from Settings → "Mentés letöltése".
 
+## Phone app and offline use
+
+The site installs as an app from the browser menu ("Add to Home Screen" / "Install app"): `public/manifest.webmanifest` and the icons in `public/`.
+`public/sw.js` (the service worker, served by `server.js` with the version filled in) lets it open without a network:
+
+- The app page (`/`) is loaded from the network first; the last good copy is kept and shown when offline or after 4 s of weak signal.
+  Lists, progress and the base dictionary already live in the browser, so practice works offline; saving to the server resumes when the network is back.
+- `/api/*` is never cached by the worker. Logging out (or an expired session) deletes the cached page, so a shared phone never shows the last user's page.
+- Every release changes `sw.js`, so phones pick up the new version on their next online visit.
+
+`node scripts/pwa-test.js` checks the manifest, the icons and the worker's offline rules without a browser.
+
 ## Versioning
 
 The version lives in `package.json` and is shown at the bottom of every page (and in `/health`).
@@ -132,7 +144,7 @@ Coolify may deploy twice per merge (the merge commit, then the release commit); 
 ```
 make run     # http://localhost:3000, data in ./data
 make dev     # same, restarts on changes
-make test    # conjugation engine test + end-to-end smoke test (throwaway data dir)
+make test    # conjugation engine test + PWA test + TTS cache test + end-to-end smoke test (throwaway data dirs)
 make up / make down / make logs   # docker compose
 ```
 
