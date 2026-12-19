@@ -157,6 +157,8 @@ button.ttsretry::after{content:'↻';position:absolute;top:-8px;right:-8px;backg
 .pill.a{background:var(--amber-soft);color:var(--amber)}
 .tip{background:#f7f3ea;border-radius:12px;padding:10px 12px;font-size:14.5px;margin-top:12px}
 .tip summary{cursor:pointer;font-weight:800}
+.exs{margin-top:10px}
+.exs .ex{display:flex;align-items:center;gap:8px;margin-top:6px;font-size:14.5px}
 details summary{cursor:pointer}
 .words{width:100%;border-collapse:collapse;font-size:15px}
 .words td,.words th{padding:7px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
@@ -429,6 +431,24 @@ const TIPS={
  subj:'<b>je, tu, il, ils</b>: a jelen idejű <b>ils</b>-alak töve (ils finiss<s>ent</s> → finiss-) + -e, -es, -e, -ent<br><b>nous, vous</b>: a <b>nous</b>-tő + -ions, -iez (mint az imparfait)<br>Mindig <b>que</b> után: il faut que je parte. Rendhagyó: être (sois), avoir (aie), aller (aille), faire (fasse), pouvoir (puisse), savoir (sache), vouloir (veuille).',
  impe:'Csak <b>tu, nous, vous</b> alakja van, alany nélkül: Viens ! Allons ! Écoutez !<br>A jelen idő alakjai, de az <b>-er</b> igéknél (és az ouvrir-félénél) a tu-alakból elmarad az -s: tu parles → Parle !<br>Visszaható igénél a névmás kötőjellel az ige után áll: Lève-toi ! Asseyez-vous !<br>Rendhagyó: être (sois, soyons, soyez), avoir (aie, ayons, ayez), savoir (sache…), vouloir (veuillez).'
 };
+
+/* példamondatok igeidőnként (MONFR-14): minden mondat mellett 🔊, a szerver hangja egyszer készíti el és a gyorsítótárból játssza */
+const EXAMPLES={
+ pres:[['Je parle français.','Franciául beszélek.'],['Ils finissent leurs devoirs.','Befejezik a házi feladatukat.']],
+ pc:[['Elle est allée au marché.','Elment a piacra.'],['Je me suis levé tôt.','Korán keltem.']],
+ imp:[["Quand j'étais petit, je buvais du lait.",'Kiskoromban tejet ittam.'],['Il pleuvait quand je suis sorti.','Esett az eső, amikor kimentem.']],
+ pqp:[['Quand je suis arrivé, il était déjà parti.','Mire odaértem, ő már elment.'],['Elle était partie avant midi.','Dél előtt már elment.']],
+ ps:[['Il était une fois un roi.','Volt egyszer egy király.'],['Ils vécurent heureux.','Boldogan éltek.']],
+ fp:[['Je vais manger.','Enni fogok.'],['Nous allons partir demain.','Holnap indulunk.']],
+ fs:[['Je parlerai avec lui demain.','Holnap beszélek vele.'],['Nous prendrons le train.','Vonattal megyünk.']],
+ fa:[["Quand tu rentreras, j'aurai fini.",'Mire hazaérsz, befejezem.']],
+ cond:[["Je voudrais un café, s'il vous plaît.",'Egy kávét szeretnék, legyen szíves.'],["Si j'avais le temps, je viendrais.",'Ha lenne időm, eljönnék.']],
+ cp:[["J'aurais aimé venir.",'Szívesen eljöttem volna.'],["Si j'avais su, je serais venu.",'Ha tudtam volna, eljöttem volna.']],
+ subj:[['Il faut que je parte.','Mennem kell.'],['Je veux que tu viennes.','Azt akarom, hogy eljöjj.']],
+ impe:[['Viens ici !','Gyere ide!'],['Lève-toi !','Kelj fel!'],['Asseyez-vous !','Üljön le!']]
+};
+function exBox(k){const l=EXAMPLES[k];if(!l||!l.length)return'';
+  return`<div class="exs"><b class="small">🗣️ Példamondatok</b>${l.map(([fr,hu])=>`<div class="ex"><button class="btn sm light" data-act="sayw" data-t="${esc(fr)}" aria-label="${esc(fr)} – meghallgatom">🔊</button><span><span lang="fr">${esc(fr)}</span> <span class="small muted">– ${esc(hu)}</span></span></div>`).join('')}</div>`}
 
 /* ---------- memóriakapcsok (beépített; a felhasználó felülírhatja: S.mnemo) ----------
    Kulcsok: 't:<igeidő>' és 'v:<főnévi igenév>'. **félkövér**, sortörés = új sor. */
@@ -922,7 +942,7 @@ ACT.startc=()=>{const ts=S.settings.tenses;if(!ts.length){toast('Válassz legal�
 function rConj(){const it=cur();it.c=it.c||conjugate(it.v.src);const c=it.c,T=TN[it.tense],forms=c[it.tense];
   const rows=forms.map((f,k)=>f?`<tr data-k="${k}"><td class="p">${esc(subjT(it.tense,k,f[0],c.impers))}</td><td><input class="t ci" ${INP}><div class="corr"></div></td><td style="width:1%"><button class="speak sm" data-act="sayk" data-k="${k}" aria-label="Meghallgatom">🔊</button></td></tr>`:'').join('');
   app.innerHTML=`${qHead()}<div class="card"><div class="center"><div class="prompt" style="padding:4px 0 10px"><div class="row" style="justify-content:center;gap:10px"><div class="big">${esc(c.display)}</div><button class="speak sm" data-act="sayw" data-t="${esc(c.display)}" aria-label="Meghallgatom">🔊</button></div><div class="note">${esc(it.v.hu)}</div></div><span class="pill">${T[1]}</span> <span class="pill a">${T[2]}</span> <span class="pill g">${esc(c.group)}</span></div>
-  <details class="tip"><summary>💡 Szabály${S.settings.mnemo?' és memóriakapocs':''}</summary><div class="mt">${TIPS[it.tense]}</div>${mnemoBox('t:'+it.tense,T[1])}${mnemoBox('v:'+c.inf,c.inf)}</details>
+  <details class="tip"><summary>💡 Szabály${S.settings.mnemo?' és memóriakapocs':''}</summary><div class="mt">${TIPS[it.tense]}</div>${exBox(it.tense)}${mnemoBox('t:'+it.tense,T[1])}${mnemoBox('v:'+c.inf,c.inf)}</details>
   <table class="conj mt">${rows}</table>${accentBar()}<button class="btn block" id="checkc" data-act="checkc">Ellenőrzés</button><div id="fb"></div></div>`;
   focusAns()}
 const SUBJRE=/^(je |j'|tu |il |elle |on |nous |vous |ils |elles )/,QUERE=/^(que |qu')/;
@@ -946,7 +966,7 @@ ACT.drilltbl=()=>{const it=cur(),el=$('#drilltbl');if(!el)return;if(el.innerHTML
 const TBL={mood:'ind',c:null,hu:'',playing:null};
 function tenseBox(c,k,n,h){const rows=c[k].map((f,i)=>f?`<tr class="say" data-act="sayrow" data-i="${i}" data-t="${esc(speakT(k,i,f[0],c.impers))}"><td class="p">${esc(subjT(k,i,f[0],c.impers))}</td><td>${esc(f[0])}${f.length>1&&!COMPOUND.has(k)?` <span class="small muted">(${esc(f[1])})</span>`:''}</td></tr>`:'').join('');
   if(!rows)return`<div class="tbox"><b>${n}</b> <span class="small muted">· ${h}</span><p class="small muted">Ennek az igének nincs ilyen alakja.</p></div>`;
-  return`<div class="tbox" data-tense="${k}"><div class="row" style="flex-wrap:nowrap;gap:6px"><div style="flex:1"><b>${n}</b> <span class="small muted">· ${h}</span></div><button class="btn sm light playbtn" data-act="playall" data-t="${k}" aria-label="${n} felolvasása">${TBL.playing===k?'■ Állj':'▶ Mind'}</button></div><table class="conj">${rows}</table>${mnemoBox('t:'+k,n)}</div>`}
+  return`<div class="tbox" data-tense="${k}"><div class="row" style="flex-wrap:nowrap;gap:6px"><div style="flex:1"><b>${n}</b> <span class="small muted">· ${h}</span></div><button class="btn sm light playbtn" data-act="playall" data-t="${k}" aria-label="${n} felolvasása">${TBL.playing===k?'■ Állj':'▶ Mind'}</button></div><table class="conj">${rows}</table>${exBox(k)}${mnemoBox('t:'+k,n)}</div>`}
 function conjTableHTML(c,hu){TBL.c=c;TBL.hu=hu||'';TBL.playing=null;
   const ts=TENSES.filter(t=>TBL.mood==='all'||t[3]===TBL.mood);const pill=(t,txt,cls)=>`<span class="pill ${cls||''} say" data-act="sayw" data-t="${esc(t)}">${txt} 🔊</span>`;
   return`<div class="ctbl"><div class="center mt"><h2 class="say" data-act="sayw" data-t="${esc(c.display)}" style="cursor:pointer">${esc(c.display)} 🔊</h2>${hu?`<div class="muted">${esc(hu)}</div>`:''}

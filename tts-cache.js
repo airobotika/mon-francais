@@ -7,9 +7,10 @@
 //
 //   DATA_DIR/tts-cache/<sha256>.<mp3|wav|ogg|bin>
 //
-// Size: capped at TTS_CACHE_MAX_MB (default 512, 0 = no cap). When a new clip pushes the cache over the cap,
+// Size: capped at TTS_CACHE_MAX_MB (default 512, 0 = no cap, an invalid value keeps 512 and logs a warning). When a new clip pushes the cache over the cap,
 // the least recently played clips are deleted until it is at or below 90% of the cap. "Last played" is the
 // file's mtime, touched on every hit, so the order survives restarts.
+// If a clip can't be written (disk full, permissions), it is still played, just not kept.
 // The cache is disposable: deleting the folder only means clips are made again on their next play.
 const fs = require('fs');
 const fsp = fs.promises;
@@ -20,7 +21,7 @@ const EXT = { 'audio/mpeg': 'mp3', 'audio/mp3': 'mp3', 'audio/wav': 'wav', 'audi
 const TYPE = { mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg', bin: 'application/octet-stream' };
 const NAME = /^([0-9a-f]{64})\.(mp3|wav|ogg|bin)$/;
 
-function createCache(dir, { maxBytes = 512 * 1024 * 1024 } = {}) {
+function createCache(dir, { maxBytes = 512 * 1024 * 1024, log = m => console.error(m) } = {}) {
   const index = new Map(); // hash -> { file, size, used }
   let total = 0, ready = null;
   const inflight = new Map(); // hash -> Promise<{ body, type }>
@@ -60,8 +61,14 @@ function createCache(dir, { maxBytes = 512 * 1024 * 1024 } = {}) {
   async function write(hash, body, contentType) {
     const ext = EXT[String(contentType || '').split(';')[0].trim().toLowerCase()] || 'bin';
     const file = `${hash}.${ext}`, tmp = path.join(dir, `${hash}.${process.pid}.${Date.now()}.tmp`);
-    await fsp.writeFile(tmp, body);
-    await fsp.rename(tmp, path.join(dir, file)); // atomic: a reader never sees half a clip
+    try {
+      await fsp.writeFile(tmp, body);
+      await fsp.rename(tmp, path.join(dir, file)); // atomic: a reader never sees half a clip
+    } catch (e) { // disk full, permissions…: the clip was made, so play it anyway, just don't keep it
+      log(`TTS cache: could not store a clip (${e.code || e.message}); serving it uncached`);
+      await fsp.rm(tmp, { force: true }).catch(() => {});
+      return { body, type: TYPE[ext] };
+    }
     const old = index.get(hash);
     if (old) total -= old.size;
     index.set(hash, { file, size: body.length, used: Date.now() });
@@ -99,4 +106,15 @@ function createCache(dir, { maxBytes = 512 * 1024 * 1024 } = {}) {
   return { get, stats, init, keyOf };
 }
 
-module.exports = { createCache };
+// TTS_CACHE_MAX_MB -> cap in MB. Unset or empty: 512. "0": no cap (explicit opt-out).
+// Anything else that isn't a non-negative number (a typo like "512MB" or "-1") keeps the 512 MB default
+// and returns a warning, so a mistake never silently removes the cap.
+const DEFAULT_MAX_MB = 512;
+function parseMaxMb(raw) {
+  if (raw === undefined || String(raw).trim() === '') return { mb: DEFAULT_MAX_MB, warning: null };
+  const s = String(raw).trim();
+  if (/^\d+(\.\d+)?$/.test(s)) return { mb: +s, warning: null };
+  return { mb: DEFAULT_MAX_MB, warning: `TTS_CACHE_MAX_MB="${s}" is not a number of megabytes; using the default ${DEFAULT_MAX_MB} MB (set 0 for no cap)` };
+}
+
+module.exports = { createCache, parseMaxMb, DEFAULT_MAX_MB };

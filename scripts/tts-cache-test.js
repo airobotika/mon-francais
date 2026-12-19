@@ -6,7 +6,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { spawn, execFileSync } = require('child_process');
-const { createCache } = require('../tts-cache');
+const { createCache, parseMaxMb } = require('../tts-cache');
 
 const ROOT = path.join(__dirname, '..');
 const PORT = +process.env.PORT || 3987, TTS_PORT = PORT + 1;
@@ -67,6 +67,43 @@ async function unit() {
   const c2 = createCache(dir, { maxBytes: 100 });
   const st2 = await c2.stats();
   ok(st2.files === st.files && !fs.existsSync(path.join(dir, 'x.123.tmp')), 'a restart re-reads the cache and removes half-written files');
+
+  // A failed cache write (here: the clip's file name is taken by a directory, so rename fails even as root)
+  // must still return the synthesized clip, log it, and leave no temp file behind.
+  const wdir = path.join(DATA_DIR, 'unit-writefail'), logs = [];
+  const cw = createCache(wdir, { maxBytes: 100, log: m => logs.push(m) });
+  await cw.init();
+  fs.mkdirSync(path.join(wdir, cw.keyOf('v', '1.00', 'w') + '.mp3', 'blocker'), { recursive: true });
+  const rw = await cw.get('v', '1.00', 'w', async () => ({ body: Buffer.from('clip-w'), type: 'audio/mpeg' })).catch(e => e);
+  ok(rw && rw.body && rw.body.toString() === 'clip-w' && rw.type === 'audio/mpeg' && !rw.hit, 'a failed cache write still plays the synthesized clip');
+  ok(logs.length === 1 && /could not store/.test(logs[0]), `a failed cache write is logged (${logs.length} log line)`);
+  ok(!fs.readdirSync(wdir).some(f => f.endsWith('.tmp')) && (await cw.stats()).files === 0, 'a failed cache write leaves no temp file and indexes nothing');
+
+  // TTS_CACHE_MAX_MB parsing: a typo must not remove the cap.
+  const pm = v => parseMaxMb(v);
+  ok(pm(undefined).mb === 512 && pm('').mb === 512 && !pm(undefined).warning, 'unset TTS_CACHE_MAX_MB means 512 MB');
+  ok(pm('256').mb === 256 && pm(' 1.5 ').mb === 1.5 && !pm('256').warning, 'a number of MB is used as given');
+  ok(pm('0').mb === 0 && !pm('0').warning, '"0" is the explicit no-cap setting');
+  ok(['512MB', '-1', 'abc', '1e3'].every(v => pm(v).mb === 512 && pm(v).warning), 'an invalid TTS_CACHE_MAX_MB keeps 512 MB and warns');
+}
+
+// The page: every Ragozás tense shows example sentences, each with a play button that goes through say() -> /api/tts.
+function ui() {
+  const vm = require('vm');
+  const html = fs.readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8');
+  const js = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+  let parses = true; try { new vm.Script(js); } catch (e) { parses = false; console.log(e.message); }
+  ok(parses, 'the page script parses');
+  const pick = re => (js.match(re) || [''])[0];
+  const src = [pick(/^const esc=.*$/m), pick(/^const TENSES=[\s\S]*?\];$/m), pick(/^const EXAMPLES=\{[\s\S]*?\n\};$/m), pick(/^function exBox\(k\)[\s\S]*?\n.*`\}$/m)].join('\n');
+  const ctx = {}; vm.runInNewContext(src + '\nthis.TENSES=TENSES;this.EXAMPLES=EXAMPLES;this.exBox=exBox;', ctx);
+  const missing = ctx.TENSES.map(t => t[0]).filter(k => !(ctx.EXAMPLES[k] || []).length);
+  ok(ctx.TENSES.length === 12 && !missing.length, `every tense has example sentences (${ctx.TENSES.length} tenses, missing: ${missing.join(',') || 'none'})`);
+  const n = Object.values(ctx.EXAMPLES).reduce((a, l) => a + l.length, 0);
+  const buttons = ctx.TENSES.reduce((a, t) => a + (ctx.exBox(t[0]).match(/data-act="sayw" data-t="[^"]+"/g) || []).length, 0);
+  ok(buttons === n, `each example sentence has its own play button (${buttons} buttons for ${n} sentences)`);
+  ok(/\$\{TIPS\[it\.tense\]\}<\/div>\$\{exBox\(it\.tense\)\}/.test(js) && /<\/table>\$\{exBox\(k\)\}/.test(js), 'examples are shown in the practice tip and in the conjugation table');
+  ok(/PLAYACTS=\/\^\([^)]*\bsayw\b/.test(js), 'example play buttons get the retry mark when the server voice fails');
 }
 
 async function e2e() {
@@ -111,7 +148,7 @@ async function e2e() {
 }
 
 (async () => {
-  try { await unit(); await e2e(); }
+  try { await unit(); ui(); await e2e(); }
   catch (e) { failed++; console.log('FAIL: ' + e.stack); }
   finally {
     if (srv && srv.exitCode === null) await stopServer();

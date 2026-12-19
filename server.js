@@ -5,7 +5,7 @@ const http = require('http');
 const fsp = require('fs').promises;
 const path = require('path');
 const store = require('./store');
-const { createCache } = require('./tts-cache');
+const { createCache, parseMaxMb } = require('./tts-cache');
 
 const PORT = +process.env.PORT || 3000;
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -88,7 +88,8 @@ const cfAccessHeaders = () => (CF_ACCESS_CLIENT_ID && CF_ACCESS_CLIENT_SECRET)
   : {};
 const TTS_MAX_TEXT = 300;
 // Every clip is made once and kept on the data volume (see tts-cache.js and README "Audio cache").
-const TTS_CACHE_MAX_MB = process.env.TTS_CACHE_MAX_MB === undefined || process.env.TTS_CACHE_MAX_MB === '' ? 512 : Math.max(0, +process.env.TTS_CACHE_MAX_MB || 0);
+const { mb: TTS_CACHE_MAX_MB, warning: ttsCacheWarning } = parseMaxMb(process.env.TTS_CACHE_MAX_MB);
+if (ttsCacheWarning) console.warn('TTS cache: ' + ttsCacheWarning);
 const ttsCache = createCache(path.join(store.DATA_DIR, 'tts-cache'), { maxBytes: TTS_CACHE_MAX_MB * 1024 * 1024 });
 const ttsTokenOf = acc => (acc && acc.tts && (acc.tts.token || (acc.tts.enabled && TTS_TOKEN))) || '';
 const voiceCache = new Map(); // token -> { at, voices }

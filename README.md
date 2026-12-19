@@ -52,7 +52,8 @@ The server can proxy the TTS service ([airobotika/tts](https://github.com/airobo
 Each clip is made **once** by the TTS service and stored on the data volume. Replaying it never calls the service again, so a replay costs nothing and works during a TTS outage.
 
 - Where: `/data/tts-cache/<sha256>.<mp3|wav>`. The key is voice + speed (two decimals) + text, so the same sentence at another speed or in another voice is its own clip. The cache is shared by all users. Each request still checks that the user has TTS access.
-- Size cap: `TTS_CACHE_MAX_MB` (default `512`, `0` = no cap). The app logs `TTS cache: N clips, X MB, cap 512 MB` at start.
+- Size cap: `TTS_CACHE_MAX_MB` (default `512`, `0` = no cap). A value that isn't a plain number (e.g. `512MB`, `-1`) keeps 512 MB and logs a warning at start, so a typo never removes the cap. The app logs `TTS cache: N clips, X MB, cap 512 MB` at start.
+- If a clip can't be written (disk full, permissions), it is still played; it just isn't kept, and the log says so.
 - What gets removed: when a new clip pushes the cache over the cap, the least recently played clips are deleted until it is at 90% of the cap. A clip's file time is updated every time it is played, so this order survives restarts. A deleted clip is simply made again the next time someone plays it.
 - Expected size: the site has about 4,900 distinct things to say per voice and speed (4,104 conjugation forms, 526 base-dictionary words, 239 tongue twisters, 30 resource names). A short clip is about 26 KB of MP3 (measured on the live service in MONFR-9), so playing *everything* in one voice at normal and slow speed comes to roughly 250 MB. That fits under the default cap, so in practice nothing is ever removed. The 4 family users play only a small part of it.
 - Cost: none. The clips sit on the existing volume, and the TTS service is called less than before.
