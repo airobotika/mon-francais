@@ -129,6 +129,13 @@ img,video,canvas,svg{max-width:100%}
 .res .ext{font-size:12px;opacity:.7}
 .res p{margin:2px 0 0;font-size:14.5px}
 .res .pill{align-self:flex-start;margin-top:4px}
+.res .resh{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.res .resh .btn.sm{min-width:40px;padding:4px 8px;min-height:32px}
+.res.playing .resh a{background:var(--blue-soft);border-radius:6px}
+/* a szerver hang nem jött meg ezen a gombon: a böngészőhang szólt helyette, újra koppintva újra próbáljuk */
+.ttsretry{outline:2px dashed var(--amber);outline-offset:2px}
+button.ttsretry{position:relative}
+button.ttsretry::after{content:'↻';position:absolute;top:-8px;right:-8px;background:var(--amber);color:#fff;border-radius:99px;font-size:11px;line-height:16px;width:16px;height:16px;text-align:center}
 .rdtext{font-size:17px;line-height:1.5;resize:vertical;min-height:140px}
 .rdsents{margin-top:12px;line-height:1.7;font-size:17px}
 .rdsents span{cursor:pointer;border-radius:6px;padding:1px 2px}
@@ -154,6 +161,8 @@ img,video,canvas,svg{max-width:100%}
 .pill.a{background:var(--amber-soft);color:var(--amber)}
 .tip{background:#f7f3ea;border-radius:12px;padding:10px 12px;font-size:14.5px;margin-top:12px}
 .tip summary{cursor:pointer;font-weight:800}
+.exs{margin-top:10px}
+.exs .ex{display:flex;align-items:center;gap:8px;margin-top:6px;font-size:14.5px}
 details summary{cursor:pointer}
 .words{width:100%;border-collapse:collapse;font-size:15px}
 .words td,.words th{padding:7px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
@@ -427,6 +436,24 @@ const TIPS={
  impe:'Csak <b>tu, nous, vous</b> alakja van, alany nélkül: Viens ! Allons ! Écoutez !<br>A jelen idő alakjai, de az <b>-er</b> igéknél (és az ouvrir-félénél) a tu-alakból elmarad az -s: tu parles → Parle !<br>Visszaható igénél a névmás kötőjellel az ige után áll: Lève-toi ! Asseyez-vous !<br>Rendhagyó: être (sois, soyons, soyez), avoir (aie, ayons, ayez), savoir (sache…), vouloir (veuillez).'
 };
 
+/* példamondatok igeidőnként (MONFR-14): minden mondat mellett 🔊, a szerver hangja egyszer készíti el és a gyorsítótárból játssza */
+const EXAMPLES={
+ pres:[['Je parle français.','Franciául beszélek.'],['Ils finissent leurs devoirs.','Befejezik a házi feladatukat.']],
+ pc:[['Elle est allée au marché.','Elment a piacra.'],['Je me suis levé tôt.','Korán keltem.']],
+ imp:[["Quand j'étais petit, je buvais du lait.",'Kiskoromban tejet ittam.'],['Il pleuvait quand je suis sorti.','Esett az eső, amikor kimentem.']],
+ pqp:[['Quand je suis arrivé, il était déjà parti.','Mire odaértem, ő már elment.'],['Elle était partie avant midi.','Dél előtt már elment.']],
+ ps:[['Le roi mourut.','A király meghalt.'],['Ils vécurent heureux.','Boldogan éltek.']],
+ fp:[['Je vais manger.','Enni fogok.'],['Nous allons partir demain.','Holnap indulunk.']],
+ fs:[['Je parlerai avec lui demain.','Holnap beszélek vele.'],['Nous prendrons le train.','Vonattal megyünk.']],
+ fa:[["Quand tu rentreras, j'aurai fini.",'Mire hazaérsz, befejezem.']],
+ cond:[["Je voudrais un café, s'il vous plaît.",'Egy kávét szeretnék, legyen szíves.'],["Si j'avais le temps, je viendrais.",'Ha lenne időm, eljönnék.']],
+ cp:[["J'aurais aimé venir.",'Szívesen eljöttem volna.'],["Si j'avais su, je serais venu.",'Ha tudtam volna, eljöttem volna.']],
+ subj:[['Il faut que je parte.','Mennem kell.'],['Je veux que tu viennes.','Azt akarom, hogy eljöjj.']],
+ impe:[['Viens ici !','Gyere ide!'],['Lève-toi !','Kelj fel!'],['Asseyez-vous !','Üljön le!']]
+};
+function exBox(k){const l=EXAMPLES[k];if(!l||!l.length)return'';
+  return`<div class="exs"><b class="small">🗣️ Példamondatok</b>${l.map(([fr,hu])=>`<div class="ex"><button class="btn sm light" data-act="sayw" data-t="${esc(fr)}" aria-label="${esc(fr)} – meghallgatom">🔊</button><span><span lang="fr">${esc(fr)}</span> <span class="small muted">– ${esc(hu)}</span></span></div>`).join('')}</div>`}
+
 /* ---------- memóriakapcsok (beépített; a felhasználó felülírhatja: S.mnemo) ----------
    Kulcsok: 't:<igeidő>' és 'v:<főnévi igenév>'. **félkövér**, sortörés = új sor. */
 const MNEMO={
@@ -580,12 +607,20 @@ function srvAudio(text,rate){const voice=srvVoice(),key=voice+'|'+rate+'|'+text;
   AUDCACHE.set(key,p);p.catch(()=>AUDCACHE.delete(key));
   if(AUDCACHE.size>300){const [k,v]=AUDCACHE.entries().next().value;AUDCACHE.delete(k);v.then(u=>URL.revokeObjectURL(u),()=>{})}
   return p}
+/* Visszajelzés a gombon (MONFR-14): ha a szerver hang nem jött meg, a legutóbb megnyomott lejátszógomb ↻ jelet kap
+   (a böngészőhang közben felolvas, az oldal használható marad); újra koppintva újra próbáljuk, sikeres szerverhangnál eltűnik. */
+const PLAYACTS=/^(say|sayk|sayw|sayrow|slow|playall|playdrill|rdplay|rdone|twplay|resplay|testvoice)$/;
+let PLAYEL=null;
+const RETRY_TITLE='A szerver hang most nem érhető el, a böngésző hangja szólt. Koppints újra, és újra megpróbálom.';
+function markRetry(el,on){if(!el||!document.contains(el))return;el.classList.toggle('ttsretry',on);
+  if(on){if(el.dataset.title0===undefined)el.dataset.title0=el.getAttribute('title')||'';el.title=RETRY_TITLE}
+  else if(el.dataset.title0!==undefined){if(el.dataset.title0)el.title=el.dataset.title0;else el.removeAttribute('title');delete el.dataset.title0}}
 let srvWarned=false;
 function srvFail(why){if(srvWarned)return;srvWarned=true;
   toast(why==='play'?'A szerver hangot nem engedte lejátszani a böngésző – koppints egyszer az oldalra, addig a böngésző hangját használom.':`A szerver hang most nem érhető el (${why}), a böngésző hangját használom.`,5000)}
 const srvRate=slow=>(slow?Math.max(.5,S.settings.rate*.7):S.settings.rate).toFixed(2);
 // Egy szöveg felolvasása; a Promise a lejátszás végén teljesül (így több alak sorban is lejátszható).
-function speak1(text,slow,gen){return new Promise(done=>{if(gen!==SPKGEN)return done();
+function speak1(text,slow,gen){const el=PLAYEL;return new Promise(done=>{if(gen!==SPKGEN)return done();
   let fin=false,guard=0;const end=()=>{if(!fin){fin=true;clearTimeout(guard);SPKEND.delete(end);done()}};SPKEND.add(end);const arm=ms=>{clearTimeout(guard);guard=setTimeout(end,ms)};arm(4000+text.length*180);
   const rate=slow?Math.max(.4,S.settings.rate*.6):S.settings.rate;
   const browser=()=>{if(gen!==SPKGEN)return end();
@@ -596,14 +631,17 @@ function speak1(text,slow,gen){return new Promise(done=>{if(gen!==SPKGEN)return 
   // Megszakított betöltés (AbortError / MEDIA_ERR_ABORTED) nem hiba; ha a szerver hang már szól, böngészőhang nem indul,
   // és ha mégis futna valami böngészőhang, a szerver hang indulásakor elhallgattatjuk.
   const server=()=>{arm(15000+text.length*180);
-    let failed=false,started=false;const fail=why=>{if(gen!==SPKGEN)return end();if(failed||started)return;failed=true;console.warn('server TTS:',why);srvFail(why);browser()};
+    let failed=false,started=false;const fail=why=>{if(gen!==SPKGEN)return end();if(failed||started)return;failed=true;console.warn('server TTS:',why);srvFail(why);markRetry(el,true);browser()};
     srvAudio(text,srvRate(slow)).then(url=>{if(gen!==SPKGEN)return end();const a=AUD_EL;AUD=a;
-      a.onplaying=()=>{if(gen!==SPKGEN)return;started=true;try{speechSynthesis.cancel()}catch(e){}UTT.clear()};
+      a.onplaying=()=>{if(gen!==SPKGEN)return;started=true;markRetry(el,false);try{speechSynthesis.cancel()}catch(e){}UTT.clear()};
       a.onended=()=>{if(a.src===url)end()};
       a.onerror=()=>{if(a.src!==url||(a.error&&a.error.code===1))return;if(started)return end();fail('lejátszási hiba')};
       a.src=url;
       const p=a.play();if(p)p.catch(e=>{if(gen!==SPKGEN)return end();if(e&&e.name==='AbortError')return;fail(e&&e.name==='NotAllowedError'?'play':(e&&e.message)||'lejátszási hiba')})},e=>fail(e.message||'hálózati hiba'))};
-  const go=()=>{if(gen!==SPKGEN)return end();if(useServer())return server();if(S.settings.engine==='server')srvFail(SRV.error||'nincs hozzáférés');browser()};
+  const go=()=>{if(gen!==SPKGEN)return end();if(useServer())return server();
+    // Szerver hangot választott, de az állapotlekérés szerint most nem elérhető: jelezzük a gombon, és újra lekérdezzük,
+    // hogy a következő koppintás már a helyreállt szerverhangot használja.
+    if(S.settings.engine==='server'){srvFail(SRV.error||'nincs hozzáférés');markRetry(el,true);loadTTS()}browser()};
   // Szerver hangot választott, de még nem tudjuk, elérhető-e: megvárjuk (legfeljebb 4 mp), nem szólunk közben böngészőhangon.
   if(S.settings.engine==='server'&&!SRVLOADED){arm(8000+text.length*180);Promise.race([TTSP||loadTTS(),new Promise(r=>setTimeout(r,4000))]).then(go)}
   else go()})}
@@ -654,7 +692,7 @@ function route(){const h=location.hash.replace('#','');speechStop();hdrVoice();i
   rHome()}
 window.addEventListener('hashchange',()=>{CONFIRM=null;route()});
 const ACT={};
-document.addEventListener('click',e=>{const a=e.target.closest('[data-act]');if(!a)return;const h=ACT[a.dataset.act];if(h){e.preventDefault();h(a,e)}});
+document.addEventListener('click',e=>{const a=e.target.closest('[data-act]');if(!a)return;const h=ACT[a.dataset.act];if(h){e.preventDefault();PLAYEL=PLAYACTS.test(a.dataset.act)?a:null;h(a,e)}});
 const back='<div class="row"><a class="btn sm light" href="#">← Vissza</a></div>';
 function chipGroup(key,opts,val){return`<div class="chips">${opts.map(o=>{const [v,l]=Array.isArray(o)?o:[o,String(o)];return`<span class="chip ${String(v)===String(val)?'on':''}" data-act="set" data-key="${key}" data-val="${v}">${esc(l)}</span>`}).join('')}</div>`}
 ACT.set=a=>{const k=a.dataset.key;let v=a.dataset.val;if(k==='size'||k==='csize')v=+v;S.settings[k]=v;save();route()};
@@ -756,8 +794,14 @@ function rResources(){const A=RESOURCES[RESAUD]||RESOURCES.kids,P=A.plan;
   app.innerHTML=`${back}<h1 class="mt">🌍 Külső anyagok</h1>
   <div class="chips mt">${Object.entries(RESOURCES).map(([k,x])=>`<span class="chip ${k===RESAUD?'on':''}" data-act="resaud" data-k="${k}">${x.label}</span>`).join('')}</div>
   <p class="muted">${A.intro} A linkek új ablakban nyílnak meg.</p>
-  ${A.groups.map(g=>`<div class="card"><h2>${g.h}</h2>${g.items.map(([n,u,who,d])=>`<div class="res">${link(n,u)}<span class="pill">${esc(who)}</span><p>${d}</p></div>`).join('')}</div>`).join('')}
+  ${A.groups.map(g=>`<div class="card"><h2>${g.h}</h2>${g.items.map(([n,u,who,d])=>`<div class="res"><div class="resh">${link(n,u)}<button class="btn sm light" data-act="resplay" data-t="${esc(resSay(n))}" aria-label="${esc(n)} – kiejtés" title="Hogyan mondják franciául?">🔊</button></div><span class="pill">${esc(who)}</span><p>${d}</p></div>`).join('')}</div>`).join('')}
   <div class="card"><h2>${P.h}</h2>${P.list?`<ol>${steps}</ol>`:`<ul>${steps}</ul>`}<p class="small">${P.tip}</p></div>`}
+/* 🔊 minden elemnél (MONFR-14): a forrás nevét olvassuk fel, ahogy franciául mondják. A leírások magyarok, azokat nem.
+   A magyar toldalékú neveknél a RES_SAY adja a kimondandó szöveget; a márkanevek betűzését a resSay igazítja. */
+const RES_SAY={'The French Experiment – mesék':'The French Experiment','TV5MONDE Enseigner – 3–5 éveseknek':'TV5MONDE Enseigner','TV5MONDE Enseigner – 6–8 éveseknek':'TV5MONDE Enseigner',
+  'TV5MONDE Enseigner – kamaszoknak':'TV5MONDE Enseigner','1jour1actu – videók':'1jour1actu, vidéos','Mauril alkalmazás':'Mauril','TV5MONDE+ – tanulás szórakozva':'TV5MONDE plus, se divertir et apprendre le français'};
+const resSay=n=>(RES_SAY[n]||n).replace(/TV5MONDE/g,'TV cinq monde').replace(/1jour1actu/g,'Un jour, une actu').replace(/\bRFI\b/g,'R F I').replace(/\s+–\s+/g,', ').replace(/[„”]/g,'');
+ACT.resplay=a=>{const row=a.closest('.res');$$('.res.playing').forEach(x=>x.classList.remove('playing'));row.classList.add('playing');say(a.dataset.t).then(()=>row.classList.remove('playing'))};
 ACT.resaud=a=>{RESAUD=a.dataset.k;try{sessionStorage.setItem('mf-res',RESAUD)}catch(e){}rResources()};
 
 /* ---------- felolvasó ----------
@@ -903,7 +947,7 @@ ACT.startc=()=>{const ts=S.settings.tenses;if(!ts.length){toast('Válassz legal�
 function rConj(){const it=cur();it.c=it.c||conjugate(it.v.src);const c=it.c,T=TN[it.tense],forms=c[it.tense];
   const rows=forms.map((f,k)=>f?`<tr data-k="${k}"><td class="p">${esc(subjT(it.tense,k,f[0],c.impers))}</td><td><input class="t ci" ${INP}><div class="corr"></div></td><td style="width:1%"><button class="speak sm" data-act="sayk" data-k="${k}" aria-label="Meghallgatom">🔊</button></td></tr>`:'').join('');
   app.innerHTML=`${qHead()}<div class="card"><div class="center"><div class="prompt" style="padding:4px 0 10px"><div class="row" style="justify-content:center;gap:10px"><div class="big">${esc(c.display)}</div><button class="speak sm" data-act="sayw" data-t="${esc(c.display)}" aria-label="Meghallgatom">🔊</button></div><div class="note">${esc(it.v.hu)}</div></div><span class="pill">${T[1]}</span> <span class="pill a">${T[2]}</span> <span class="pill g">${esc(c.group)}</span></div>
-  <details class="tip"><summary>💡 Szabály${S.settings.mnemo?' és memóriakapocs':''}</summary><div class="mt">${TIPS[it.tense]}</div>${mnemoBox('t:'+it.tense,T[1])}${mnemoBox('v:'+c.inf,c.inf)}</details>
+  <details class="tip"><summary>💡 Szabály${S.settings.mnemo?' és memóriakapocs':''}</summary><div class="mt">${TIPS[it.tense]}</div>${exBox(it.tense)}${mnemoBox('t:'+it.tense,T[1])}${mnemoBox('v:'+c.inf,c.inf)}</details>
   <table class="conj mt">${rows}</table>${accentBar()}<button class="btn block" id="checkc" data-act="checkc">Ellenőrzés</button><div id="fb"></div></div>`;
   focusAns()}
 const SUBJRE=/^(je |j'|tu |il |elle |on |nous |vous |ils |elles )/,QUERE=/^(que |qu')/;
@@ -927,7 +971,7 @@ ACT.drilltbl=()=>{const it=cur(),el=$('#drilltbl');if(!el)return;if(el.innerHTML
 const TBL={mood:'ind',c:null,hu:'',playing:null};
 function tenseBox(c,k,n,h){const rows=c[k].map((f,i)=>f?`<tr class="say" data-act="sayrow" data-i="${i}" data-t="${esc(speakT(k,i,f[0],c.impers))}"><td class="p">${esc(subjT(k,i,f[0],c.impers))}</td><td>${esc(f[0])}${f.length>1&&!COMPOUND.has(k)?` <span class="small muted">(${esc(f[1])})</span>`:''}</td></tr>`:'').join('');
   if(!rows)return`<div class="tbox"><b>${n}</b> <span class="small muted">· ${h}</span><p class="small muted">Ennek az igének nincs ilyen alakja.</p></div>`;
-  return`<div class="tbox" data-tense="${k}"><div class="row" style="flex-wrap:nowrap;gap:6px"><div style="flex:1"><b>${n}</b> <span class="small muted">· ${h}</span></div><button class="btn sm light playbtn" data-act="playall" data-t="${k}" aria-label="${n} felolvasása">${TBL.playing===k?'■ Állj':'▶ Mind'}</button></div><table class="conj">${rows}</table>${mnemoBox('t:'+k,n)}</div>`}
+  return`<div class="tbox" data-tense="${k}"><div class="row" style="flex-wrap:nowrap;gap:6px"><div style="flex:1"><b>${n}</b> <span class="small muted">· ${h}</span></div><button class="btn sm light playbtn" data-act="playall" data-t="${k}" aria-label="${n} felolvasása">${TBL.playing===k?'■ Állj':'▶ Mind'}</button></div><table class="conj">${rows}</table>${exBox(k)}${mnemoBox('t:'+k,n)}</div>`}
 function conjTableHTML(c,hu){TBL.c=c;TBL.hu=hu||'';TBL.playing=null;
   const ts=TENSES.filter(t=>TBL.mood==='all'||t[3]===TBL.mood);const pill=(t,txt,cls)=>`<span class="pill ${cls||''} say" data-act="sayw" data-t="${esc(t)}">${txt} 🔊</span>`;
   return`<div class="ctbl"><div class="center mt"><h2 class="say" data-act="sayw" data-t="${esc(c.display)}" style="cursor:pointer">${esc(c.display)} 🔊</h2>${hu?`<div class="muted">${esc(hu)}</div>`:''}

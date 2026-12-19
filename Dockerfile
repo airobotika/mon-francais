@@ -2,7 +2,7 @@ FROM node:22-alpine
 RUN apk add --no-cache make
 ENV NODE_ENV=production PORT=3000 DATA_DIR=/data
 WORKDIR /app
-COPY package.json Makefile store.js server.js cli.js ./
+COPY package.json Makefile store.js server.js cli.js tts-cache.js ./
 COPY public ./public
 COPY dictionary ./dictionary
 RUN mkdir -p /data && chown -R node:node /data

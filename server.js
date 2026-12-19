@@ -5,6 +5,7 @@ const http = require('http');
 const fsp = require('fs').promises;
 const path = require('path');
 const store = require('./store');
+const { createCache, parseMaxMb } = require('./tts-cache');
 
 const PORT = +process.env.PORT || 3000;
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -86,6 +87,10 @@ const cfAccessHeaders = () => (CF_ACCESS_CLIENT_ID && CF_ACCESS_CLIENT_SECRET)
   ? { 'CF-Access-Client-Id': CF_ACCESS_CLIENT_ID, 'CF-Access-Client-Secret': CF_ACCESS_CLIENT_SECRET }
   : {};
 const TTS_MAX_TEXT = 300;
+// Every clip is made once and kept on the data volume (see tts-cache.js and README "Audio cache").
+const { mb: TTS_CACHE_MAX_MB, warning: ttsCacheWarning } = parseMaxMb(process.env.TTS_CACHE_MAX_MB);
+if (ttsCacheWarning) console.warn('TTS cache: ' + ttsCacheWarning);
+const ttsCache = createCache(path.join(store.DATA_DIR, 'tts-cache'), { maxBytes: TTS_CACHE_MAX_MB * 1024 * 1024 });
 const ttsTokenOf = acc => (acc && acc.tts && (acc.tts.token || (acc.tts.enabled && TTS_TOKEN))) || '';
 const voiceCache = new Map(); // token -> { at, voices }
 async function ttsVoices(token, { fresh = false } = {}) {
@@ -216,15 +221,24 @@ const api = {
     if (!token) return json(res, 403, { error: 'tts_not_enabled' });
     const text = String(url.searchParams.get('text') || '').trim();
     if (!text || text.length > TTS_MAX_TEXT) throw httpError(400, 'bad_text');
-    const rate = Math.min(1.5, Math.max(0.4, +url.searchParams.get('rate') || 1));
-    ttsLimited(u);
-    const r = await fetch(`${TTS_URL}/synthesize`, {
-      method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(90000), // an OmniVoice voice loads its model on the first request after a pause
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, ...cfAccessHeaders() },
-      body: JSON.stringify({ text, voice: String(url.searchParams.get('voice') || ''), rate }),
-    }).catch(() => { throw httpError(502, 'tts_unavailable'); });
-    if (!r.ok) throw httpError(r.status === 401 || r.status === 403 ? 403 : 502, r.status === 401 || r.status === 403 ? 'invalid_token' : 'tts_failed');
-    send(res, 200, Buffer.from(await r.arrayBuffer()), { 'Content-Type': r.headers.get('content-type') || 'audio/wav', 'Cache-Control': 'private, max-age=2592000' });
+    // Two decimals, so 0.9 and 0.90 share one cached clip.
+    const rate = Math.min(1.5, Math.max(0.4, +url.searchParams.get('rate') || 1)).toFixed(2);
+    const voice = String(url.searchParams.get('voice') || '').slice(0, 100);
+    // Access is checked above on every request; the clip itself is the same whoever asks, so the cache is shared.
+    // Only real syntheses count towards the per-user limit: replaying cached audio costs the TTS service nothing.
+    const clip = await ttsCache.get(voice, rate, text, async () => {
+      ttsLimited(u);
+      const r = await fetch(`${TTS_URL}/synthesize`, {
+        method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(90000), // an OmniVoice voice loads its model on the first request after a pause
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, ...cfAccessHeaders() },
+        body: JSON.stringify({ text, voice, rate: +rate }),
+      }).catch(() => { throw httpError(502, 'tts_unavailable'); });
+      if (!r.ok) throw httpError(r.status === 401 || r.status === 403 ? 403 : 502, r.status === 401 || r.status === 403 ? 'invalid_token' : 'tts_failed');
+      const body = Buffer.from(await r.arrayBuffer().catch(() => { throw httpError(502, 'tts_unavailable'); }));
+      if (!body.length) throw httpError(502, 'tts_failed');
+      return { body, type: r.headers.get('content-type') || 'audio/wav' };
+    });
+    send(res, 200, clip.body, { 'Content-Type': clip.type, 'Cache-Control': 'private, max-age=2592000', 'X-TTS-Cache': clip.hit ? 'hit' : 'miss' });
   },
 
   // The user's own TTS token (checked against the TTS service first). Empty token removes it.
@@ -301,4 +315,5 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, () => console.log(`Mon Français v${VERSION} on :${PORT}, data in ${store.DATA_DIR}`));
+ttsCache.stats().then(s => console.log(`TTS cache: ${s.files} clips, ${(s.bytes / 1048576).toFixed(1)} MB, cap ${s.maxBytes ? s.maxBytes / 1048576 + ' MB' : 'none'}`), e => console.error('TTS cache:', e.message));
 for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => server.close(() => store.pendingWrites().then(() => process.exit(0))));
