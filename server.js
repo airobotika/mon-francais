@@ -259,6 +259,13 @@ async function page(res, file, inject) {
   send(res, 200, html, { 'Content-Type': TYPES['.html'], 'X-Frame-Options': 'SAMEORIGIN' });
 }
 
+// The service worker carries the version, so each release installs a fresh one (and a fresh asset cache).
+// no-cache: the browser must ask every time, or an old worker could keep serving an old page.
+async function serviceWorker(res) {
+  const js = (await fsp.readFile(path.join(PUBLIC_DIR, 'sw.js'), 'utf8')).replaceAll('__APP_VERSION__', VERSION);
+  send(res, 200, js, { 'Content-Type': TYPES['.js'], 'Cache-Control': 'no-cache' });
+}
+
 async function serveStatic(res, pathname) {
   const file = path.normalize(path.join(PUBLIC_DIR, decodeURIComponent(pathname)));
   if (!file.startsWith(PUBLIC_DIR + path.sep) || file.endsWith('.html')) return send(res, 404, 'Not found');
@@ -285,6 +292,7 @@ const server = http.createServer(async (req, res) => {
       if (await currentUser(req)) return redirect(res, '/');
       return page(res, 'login.html');
     }
+    if (pathname === '/sw.js') return serviceWorker(res);
     return serveStatic(res, pathname);
   } catch (e) {
     if (!e.expose) console.error(e);
