@@ -111,7 +111,7 @@ monfrancais.hu runs as the Coolify app `mon-francais` on the server **neuro**. A
 
 - Job: `/home/csiszi/bin/monfrancais-backup.sh` on the server **niko**, run by cron every night at 04:50 (Budapest). The same script is kept in this repo at `scripts/monfrancais-backup.sh`; the niko copy is the live one. Change both together.
 - How it works: a throwaway `alpine` container mounts the volume read-only on neuro and tars it over ssh to `niko:/mnt/backup/monfrancais/monfrancais-<UTC-timestamp>.tar`. The app keeps running during the copy. The directory is mode 700 on purpose: the archives hold password hashes, session tokens and user data.
-- Integrity: the script lists the tar and compares its file count with the volume's, counted right after the copy. A mismatch fails the run.
+- Integrity: the script lists the tar and compares its file count with the volume's, counted right after the copy. A mismatch fails the run. The disposable TTS audio cache (`/data/tts-cache`, MONFR-14) is excluded from both the archive and the count: it is regenerable and clips written mid-copy would otherwise break the count.
 - Retention: archives older than 14 days are deleted every night.
 - Failures are never silent: a failed run, an empty volume or a newest archive older than 36 hours sends a message to the Discord channel `#general`. The run log is `/mnt/backup/logs/monfrancais-backup.log` on niko.
 - The backup is independent of the restic off-site repo on neuro; it does not touch it.

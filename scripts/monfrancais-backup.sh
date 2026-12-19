@@ -32,15 +32,18 @@ if [ -n "$newest" ]; then
 fi
 
 # 1. Copy the volume out as a tar over ssh (read-only mount; the app keeps running).
+#    The disposable TTS audio cache (/data/tts-cache, MONFR-14) is excluded: it
+#    is regenerable, it would bloat the archive, and clips written during the
+#    copy would otherwise break the file-count check below.
 ssh -o BatchMode=yes neuro \
-  "docker run --rm -v '$VOL':/v:ro alpine tar cf - -C /v ." \
+  "docker run --rm -v '$VOL':/v:ro alpine tar cf - --exclude=./tts-cache -C /v ." \
   > "$DEST/monfrancais-$STAMP.tar.part" || fail "tar copy from neuro failed"
 
 # 2. Integrity: the archive must list cleanly and hold at least as many files
-#    as the volume (counted right after the copy). The app may add files while
-#    the tar runs - that is fine; losing files is not.
+#    as the volume (counted right after the copy, cache excluded on both sides).
+#    The app may add files while the tar runs - that is fine; losing files is not.
 tar tf "$DEST/monfrancais-$STAMP.tar.part" >/dev/null 2>&1 || fail "integrity check failed (tar listing)"
-src_n=$(ssh -o BatchMode=yes neuro "docker run --rm -v '$VOL':/v:ro alpine find /v -type f" 2>/dev/null | wc -l)
+src_n=$(ssh -o BatchMode=yes neuro "docker run --rm -v '$VOL':/v:ro alpine find /v -type f -not -path '/v/tts-cache/*'" 2>/dev/null | wc -l)
 tar_n=$(tar tf "$DEST/monfrancais-$STAMP.tar.part" | grep -cv '/$' || true)
 [ "$src_n" -gt 0 ] || fail "volume appears empty ($src_n files)"
 [ "$tar_n" -ge "$src_n" ] || fail "file count mismatch: volume=$src_n archive=$tar_n"
