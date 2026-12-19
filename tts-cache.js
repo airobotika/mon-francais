@@ -53,7 +53,7 @@ function createCache(dir, { maxBytes = 512 * 1024 * 1024, log = m => console.err
       fsp.utimes(path.join(dir, e.file), now, now).catch(() => {});
       return { body, type: TYPE[e.file.split('.').pop()] };
     } catch { // removed from under us (e.g. someone cleared the folder): forget it and make it again
-      index.delete(hash); total -= e.size;
+      forget(hash, e); // evict() may already have dropped it: count its size only once
       return null;
     }
   }
@@ -77,12 +77,19 @@ function createCache(dir, { maxBytes = 512 * 1024 * 1024, log = m => console.err
     return { body, type: TYPE[ext] };
   }
 
+  // Drop an index entry and its size exactly once; false if it was already gone or replaced.
+  function forget(hash, e) {
+    if (index.get(hash) !== e) return false;
+    index.delete(hash); total -= e.size;
+    return true;
+  }
+
   async function evict() {
     if (!maxBytes || total <= maxBytes) return;
     const target = maxBytes * 0.9;
     for (const [hash, e] of [...index].sort((a, b) => a[1].used - b[1].used)) {
       if (total <= target) break;
-      index.delete(hash); total -= e.size;
+      if (!forget(hash, e)) continue; // a concurrent read()/evict() already removed it
       await fsp.rm(path.join(dir, e.file), { force: true }).catch(() => {});
     }
   }

@@ -68,6 +68,28 @@ async function unit() {
   const st2 = await c2.stats();
   ok(st2.files === st.files && !fs.existsSync(path.join(dir, 'x.123.tmp')), 'a restart re-reads the cache and removes half-written files');
 
+  // A clip that vanishes from disk while eviction also picks it must be counted out once, not twice:
+  // the cache's byte total has to match the files that are really there.
+  const rdir = path.join(DATA_DIR, 'unit-race');
+  const cr = createCache(rdir, { maxBytes: 100 });
+  for (const t of ['a', 'b', 'c']) { await cr.get('v', '1.00', t, make(t)); await new Promise(r => setTimeout(r, 5)); }
+  // Hold the read of 'a' until eviction has dropped it, then let the read fail as if the file vanished.
+  const aFile = cr.keyOf('v', '1.00', 'a') + '.mp3', realRead = fs.promises.readFile;
+  let release; const gate = new Promise(r => { release = r; });
+  fs.promises.readFile = async (f, ...rest) => {
+    if (String(f).endsWith(aFile)) { await gate; throw Object.assign(new Error('gone'), { code: 'ENOENT' }); }
+    return realRead.call(fs.promises, f, ...rest);
+  };
+  try {
+    const pa = cr.get('v', '1.00', 'a', make('a'));
+    await new Promise(r => setTimeout(r, 5));
+    await cr.get('v', '1.00', 'd', make('d')); // 120 bytes > cap: evicts 'a', the oldest
+    release(); await pa;
+  } finally { fs.promises.readFile = realRead; }
+  const onDisk = fs.readdirSync(rdir).filter(f => !f.endsWith('.tmp')).reduce((n, f) => n + fs.statSync(path.join(rdir, f)).size, 0);
+  const sr = await cr.stats();
+  ok(sr.bytes === onDisk && sr.bytes >= 0, `the cache size count matches the files on disk after a race (${sr.bytes} counted, ${onDisk} on disk)`);
+
   // A failed cache write (here: the clip's file name is taken by a directory, so rename fails even as root)
   // must still return the synthesized clip, log it, and leave no temp file behind.
   const wdir = path.join(DATA_DIR, 'unit-writefail'), logs = [];
@@ -103,6 +125,7 @@ function ui() {
   const buttons = ctx.TENSES.reduce((a, t) => a + (ctx.exBox(t[0]).match(/data-act="sayw" data-t="[^"]+"/g) || []).length, 0);
   ok(buttons === n, `each example sentence has its own play button (${buttons} buttons for ${n} sentences)`);
   ok(/\$\{TIPS\[it\.tense\]\}<\/div>\$\{exBox\(it\.tense\)\}/.test(js) && /<\/table>\$\{exBox\(k\)\}/.test(js), 'examples are shown in the practice tip and in the conjugation table');
+  ok(ctx.EXAMPLES.ps.every(([fr]) => !/\b(était|étaient|avait)\b/.test(fr)), 'passé simple examples contain no imparfait verb');
   ok(/PLAYACTS=\/\^\([^)]*\bsayw\b/.test(js), 'example play buttons get the retry mark when the server voice fails');
 }
 
