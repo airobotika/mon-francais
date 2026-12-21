@@ -49,12 +49,59 @@ async function readBody(req) {
   try { return JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'); } catch { throw httpError(400, 'invalid json'); }
 }
 
-// Brute-force protection for login/register: max 10 failed attempts per 15 minutes per IP.
+// Brute-force protection for login/register: max 10 failed attempts per 15 minutes per visitor.
+// MONFR-5: behind Cloudflare -> Traefik the first X-Forwarded-For value is a Cloudflare edge IP
+// (shared by many visitors, rotates per request), not the visitor, so keying on it both let
+// attackers through and locked out neighbours. Cloudflare sets CF-Connecting-IP on every proxied
+// request and Traefik passes it through, but overwrites X-Forwarded-For with the real TCP peer.
+// Trust CF-Connecting-IP only when that recorded peer is a published Cloudflare IP, i.e. the
+// request really came through Cloudflare; refuse a claim that fails the check (403) so a forged
+// header can never touch a counter; without the header the request did not come through
+// Cloudflare, so fall back to the socket address.
+const CF_IP_RANGES = [
+  '173.245.48.0/20', '103.21.244.0/22', '103.22.200.0/22', '103.31.4.0/22', '141.101.64.0/18',
+  '108.162.192.0/18', '190.93.240.0/20', '188.114.96.0/20', '197.234.240.0/22', '198.41.128.0/17',
+  '162.158.0.0/15', '104.16.0.0/13', '104.24.0.0/14', '172.64.0.0/13', '131.0.72.0/22',
+  '2400:cb00::/32', '2606:4700::/32', '2803:f800::/32', '2405:b500::/32', '2405:8100::/32',
+  '2a06:98c0::/29', '2c0f:f248::/32',
+]; // https://api.cloudflare.com/client/v4/ips, fetched 2026-12-18; refresh when Cloudflare republishes.
+function parseIp(s) {
+  s = String(s || '').trim();
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(s)) {
+    const p = s.split('.').map(Number);
+    return p.every(n => n <= 255) ? { v: 4, b: p.reduce((a, n) => a * 256n + BigInt(n), 0n) } : null;
+  }
+  if (!s.includes(':') || s.split('::').length > 2) return null;
+  const [l, r] = s.split('::');
+  const head = l ? l.split(':') : [], tail = r ? r.split(':') : [];
+  if (head.concat(tail).some(g => !/^[0-9a-f]{1,4}$/i.test(g))) return null;
+  const groups = head.concat(Array(8 - head.length - tail.length).fill('0'), tail);
+  return groups.length === 8 ? { v: 6, b: groups.reduce((a, g) => a * 65536n + BigInt(parseInt(g, 16)), 0n) } : null;
+}
+const inCfRanges = s => {
+  const ip = parseIp(s);
+  return !!ip && CF_IP_RANGES.some(cidr => {
+    const [net, plenS] = cidr.split('/'); const n = parseIp(net); const plen = +plenS;
+    if (!n || n.v !== ip.v) return false;
+    const total = ip.v === 4 ? 32 : 128;
+    const shift = BigInt(total - plen);
+    const mask = plen === 0 ? 0n : (((1n << BigInt(total)) - 1n) >> shift) << shift;
+    return (ip.b & mask) === (n.b & mask);
+  });
+};
+// The rate-limit key: null means "claims Cloudflare but did not come through it" -> refuse.
+function clientKey(req) {
+  const cf = String(req.headers['cf-connecting-ip'] || '').trim();
+  if (!cf) return req.socket.remoteAddress || 'unknown';
+  const hops = String(req.headers['x-forwarded-for'] || '').split(',').map(s => s.trim()).filter(Boolean);
+  return parseIp(cf) && inCfRanges(hops[hops.length - 1] || '') ? cf : null;
+}
 const attempts = new Map();
 async function limited(req, fn) {
-  const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
-  const now = Date.now(); let a = attempts.get(ip);
-  if (!a || a.reset < now) { a = { n: 0, reset: now + 15 * 60e3 }; attempts.set(ip, a); }
+  const key = clientKey(req);
+  if (key === null) throw httpError(403, 'untrusted_source');
+  const now = Date.now(); let a = attempts.get(key);
+  if (!a || a.reset < now) { a = { n: 0, reset: now + 15 * 60e3 }; attempts.set(key, a); }
   if (a.n >= 10) throw httpError(429, 'too_many_attempts');
   try { return await fn(); } catch (e) { if (e.status && e.status < 500) a.n++; throw e; }
 }
