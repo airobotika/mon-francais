@@ -9,7 +9,7 @@
 
 .DEFAULT_GOAL := help
 .PHONY: help run dev build up down logs shell test \
-        invite invites revoke-invite users create-user passwd logout delete-user import-legacy tts
+        invite invites revoke-invite users create-user passwd logout delete-user import-legacy tts visits
 
 SERVICE ?= app
 DAYS    ?= 14
@@ -56,6 +56,7 @@ test: ## Run the conjugation engine test, the PWA test, the TTS cache test and t
 	node scripts/pwa-test.js
 	sh scripts/smoke-test.sh
 	node scripts/tts-cache-test.js
+	sh scripts/visits-test.sh
 
 # ---------- admin ----------
 invite: ## Create an invite  [NOTE="for Anna"] [DAYS=14, 0 = never expires]
@@ -88,3 +89,6 @@ tts: ## Server TTS for a user  NAME=... ON=1|0 (shared TTS_TOKEN) or TOKEN=... (
 
 import-legacy: ## Give old single-user data to a user NAME=... [FORCE=1]
 	@$(CLI) import-legacy "$(NAME)" $(if $(FORCE),--force)
+
+visits: ## Return-visit report [SOURCE=counter|backups] [SINCE=YYYY-MM-DD] [UNTIL=YYYY-MM-DD] [EXCLUDE=a,b] [JSON=1]
+	@$(CLI) visits $(if $(SOURCE),--source "$(SOURCE)") $(if $(SINCE),--since "$(SINCE)") $(if $(UNTIL),--until "$(UNTIL)") $(if $(EXCLUDE),--exclude "$(EXCLUDE)") $(if $(JSON),--json)
