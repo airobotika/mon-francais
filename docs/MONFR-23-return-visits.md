@@ -10,6 +10,10 @@
   `GET /api/state` on load (`cache: 'no-store'`, never cached by `sw.js`), so a page opened from the service
   worker cache (`mf-pages`) is still counted whenever the phone is online. Fully offline use is not counted.
 - Logins alone don't count; the next logged-in request does. A counter error is logged and never breaks the request.
+- A damaged `visits.json` is never silently overwritten: it is moved to `visits.json.corrupt-<time>` and kept on
+  the volume, and the counter restarts with the next visit (MONFR-24 QA fix).
+- A logged-in tab left open across UTC midnight adds a visit day on its next background sync, even with no user
+  action, so the count can run slightly high.
 
 ## Report
 
@@ -54,11 +58,14 @@ Caveats:
 - Two of four users have not been back since early December (fanni last 12-03, kesz.emci 12-05).
 - The counter sees more visits than the backups (it counts opens without saves). Compare like with like:
   `SOURCE=backups` before vs after the slice, and use the counter as the primary number from deploy onwards.
+- The test window is 14 days, so do not compare it with the 30-day table above. The like-for-like pre-slice
+  window (5-18 Dec, 14 days) had 1 returning user (csiszi, 5 visit days): 1 of the 2 accounts active in that
+  window (50%), or 1 of the 4 family accounts (25%). State which denominator the success bar uses.
 
 ## How Elena verifies
 
 1. Tests: `make test` (includes `scripts/visits-test.sh`: one visit per day, logged-out requests not counted,
-   survives restart, return day added after restart, corrupt file tolerated, metric definitions on fixed data).
+   survives restart, return day added after restart, damaged file kept aside (visits.json.corrupt-<time>) and the counter restarted, metric definitions on fixed data).
 2. Baseline reproduces from the live volume after deploy:
    `ssh neuro`, then `make visits CONTAINER=<app container> SOURCE=backups SINCE=2026-11-19 UNTIL=2026-12-18`
    (or `docker exec <c> node cli.js visits --source backups --since 2026-11-19 --until 2026-12-18`).

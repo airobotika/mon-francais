@@ -21,10 +21,21 @@ const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const utcDay = (t = Date.now()) => new Date(t).toISOString().slice(0, 10);
 const visitsFile = u => path.join(store.userDir(u), 'visits.json');
 
+// { days, corrupt }: corrupt = the file exists but could not be read as { days: [...] }. The reporting path
+// counts it as empty; the write path moves it aside first, so a damaged file never silently wipes history.
+async function readVisitsState(u) {
+  let doc;
+  try {
+    doc = await store.readJson(visitsFile(u)); // null when the file does not exist
+  } catch (e) {
+    return { days: [], corrupt: true };
+  }
+  if (!doc || !Array.isArray(doc.days)) return { days: [], corrupt: doc !== null };
+  return { days: [...new Set(doc.days.filter(d => DAY_RE.test(d)))].sort(), corrupt: false };
+}
+
 async function readVisits(u) {
-  const doc = await store.readJson(visitsFile(u)).catch(() => null);
-  const days = doc && Array.isArray(doc.days) ? doc.days.filter(d => DAY_RE.test(d)) : [];
-  return [...new Set(days)].sort();
+  return (await readVisitsState(u)).days;
 }
 
 const lastRecorded = new Map(); // username -> day already on disk (saves a file read on every request)
@@ -33,7 +44,14 @@ function recordVisit(username, now = Date.now()) {
   const day = utcDay(now);
   if (lastRecorded.get(username) === day) return Promise.resolve(false);
   const run = async () => {
-    const days = await readVisits(username);
+    const { days, corrupt } = await readVisitsState(username);
+    if (corrupt) {
+      // Never overwrite a damaged file: move it aside so the old history stays on disk and recoverable.
+      const aside = `${visitsFile(username)}.corrupt-${now}`;
+      await fsp.mkdir(store.userDir(username), { recursive: true });
+      await fsp.rename(visitsFile(username), aside);
+      console.error(`visit counter: ${username}'s visits.json was damaged; kept as ${path.basename(aside)}`);
+    }
     let added = false;
     if (!days.includes(day)) {
       days.push(day); days.sort(); added = true;

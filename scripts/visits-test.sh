@@ -39,12 +39,16 @@ check "$(days anna)" "$YDAY,$TODAY" "a visit on a new day after a restart is add
 OUT=$(node cli.js visits --json)
 check "$(echo "$OUT" | node -pe 'const m = JSON.parse(require("fs").readFileSync(0)); [m.users, m.returningUsers, m.returnVisits, m.returnUserRate].join("/")')" "1/1/1/100" "CLI counter report: 1 user, 1 returning, 1 return visit, 100%"
 
-# A broken counter file must not break the app; it is rewritten on the next new day.
+# A damaged counter file must not break the app and must not wipe history: the unreadable file is
+# moved aside (visits.json.corrupt-<time>) before the rewrite (MONFR-24 QA fix).
 stop
-echo 'not json' > "$DATA_DIR/users/anna/visits.json"
+printf '{"username":"anna","days":["%s","%s"],"updatedAt":1}\n{bad' "$YDAY" "$TODAY" > "$DATA_DIR/users/anna/visits.json"
 start
 check "$(code -b "$DATA_DIR/ca" "$B/api/state")" 204 "request still works with a corrupt counter file"
-check "$(days anna)" "$TODAY" "corrupt counter file is replaced with today's visit"
+check "$(days anna)" "$TODAY" "the rewritten counter file holds today's visit"
+KEPT=$(ls "$DATA_DIR/users/anna/" | grep -c '^visits\.json\.corrupt-' || true)
+check "$KEPT" 1 "the damaged file is kept aside, not overwritten"
+check "$(tail -1 "$DATA_DIR/users/anna/"visits.json.corrupt-*)" "{bad" "the kept-aside file still holds the damaged content"
 stop
 
 # Metrics on fixed data: the definitions used for the baseline.
