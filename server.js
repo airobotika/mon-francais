@@ -5,6 +5,7 @@ const http = require('http');
 const fsp = require('fs').promises;
 const path = require('path');
 const store = require('./store');
+const visits = require('./visits');
 const { createCache, parseMaxMb } = require('./tts-cache');
 
 const PORT = +process.env.PORT || 3000;
@@ -38,7 +39,10 @@ function sessionCookie(req, token, maxAgeDays) {
 }
 async function currentUser(req) {
   const s = await store.getSession(cookies(req)[COOKIE]);
-  return s ? s.username : null;
+  if (!s) return null;
+  // MONFR-23: one visit per user per UTC day. Counting must never break a request.
+  await visits.recordVisit(s.username).catch(e => console.error('visit counter:', e.message));
+  return s.username;
 }
 
 async function readBody(req) {
@@ -316,4 +320,4 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(PORT, () => console.log(`Mon Français v${VERSION} on :${PORT}, data in ${store.DATA_DIR}`));
 ttsCache.stats().then(s => console.log(`TTS cache: ${s.files} clips, ${(s.bytes / 1048576).toFixed(1)} MB, cap ${s.maxBytes ? s.maxBytes / 1048576 + ' MB' : 'none'}`), e => console.error('TTS cache:', e.message));
-for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => server.close(() => store.pendingWrites().then(() => process.exit(0))));
+for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => server.close(() => Promise.all([store.pendingWrites(), visits.pendingVisits()]).then(() => process.exit(0))));
