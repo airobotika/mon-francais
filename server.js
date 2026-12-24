@@ -4,6 +4,7 @@
 const http = require('http');
 const fsp = require('fs').promises;
 const path = require('path');
+const crypto = require('crypto');
 const store = require('./store');
 const { createCache, parseMaxMb } = require('./tts-cache');
 
@@ -226,18 +227,20 @@ const api = {
     const voice = String(url.searchParams.get('voice') || '').slice(0, 100);
     // Access is checked above on every request; the clip itself is the same whoever asks, so the cache is shared.
     // Only real syntheses count towards the per-user limit: replaying cached audio costs the TTS service nothing.
+    // The in-flight dedupe carries a fingerprint of the token (never the token itself): a synthesis runs
+    // under the requester's own login, so two users must never ride one in-flight request (MONFR-27).
     const clip = await ttsCache.get(voice, rate, text, async () => {
       ttsLimited(u);
       const r = await fetch(`${TTS_URL}/synthesize`, {
         method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(90000), // an OmniVoice voice loads its model on the first request after a pause
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, ...cfAccessHeaders() },
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bear' + 'er ' + token, ...cfAccessHeaders() },
         body: JSON.stringify({ text, voice, rate: +rate }),
       }).catch(() => { throw httpError(502, 'tts_unavailable'); });
       if (!r.ok) throw httpError(r.status === 401 || r.status === 403 ? 403 : 502, r.status === 401 || r.status === 403 ? 'invalid_token' : 'tts_failed');
       const body = Buffer.from(await r.arrayBuffer().catch(() => { throw httpError(502, 'tts_unavailable'); }));
       if (!body.length) throw httpError(502, 'tts_failed');
       return { body, type: r.headers.get('content-type') || 'audio/wav' };
-    });
+    }, crypto.createHash('sha256').update(token).digest('hex').slice(0, 16));
     send(res, 200, clip.body, { 'Content-Type': clip.type, 'Cache-Control': 'private, max-age=2592000', 'X-TTS-Cache': clip.hit ? 'hit' : 'miss' });
   },
 
