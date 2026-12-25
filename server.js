@@ -11,7 +11,7 @@ const { createCache, parseMaxMb } = require('./tts-cache');
 const PORT = +process.env.PORT || 3000;
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const BASE_DICTIONARY = path.join(__dirname, 'dictionary', 'base.csv');
-const VERSION = require('./package.json').version; // bumped automatically on every merge to main (.github/workflows/version-bump.yml)
+const VERSION = require('./package.json').version; // bumped by the release PR that .github/workflows/version-bump.yml opens after each merge to main; merging it tags main (MONFR-22)
 const COOKIE = 'mf_session';
 const MAX_BODY = 10 * 1024 * 1024;
 

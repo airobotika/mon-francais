@@ -1,0 +1,93 @@
+# Version bump, PR-based (MONFR-22; supersedes the staged copy in PR #24).
+# Why: the org ruleset on main requires a PR and only org admins may bypass it, so the
+# bot can no longer push the bump straight to main (failing since 2026-12-08).
+#
+# Flow:
+#   1. A normal merge to main -> job "bump" resets branch release/next to main, bumps
+#      package.json (patch; "#minor" / "#major" in the PR title bumps more) and opens or
+#      updates ONE PR "Release vX.Y.Z [skip bump]". Several merges before that PR is
+#      merged still give one release PR and one bump.
+#   2. Merging that release PR -> job "tag" tags main with the package.json version, so
+#      footer version == newest tag.
+#
+# One-time repo setting: Settings -> Actions -> General -> Workflow permissions ->
+# tick "Allow GitHub Actions to create and approve pull requests".
+# No gh CLI needed (the goorg-ci VMs may not have it): the PR is opened with Node's fetch.
+name: Version bump
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: version-bump
+  cancel-in-progress: false
+
+jobs:
+  bump:
+    if: ${{ !contains(github.event.head_commit.message, '[skip bump]') }}
+    runs-on: goorg-ci   # throwaway VM on niko, see docs/ci-runner.md in airobotika/org
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Pick bump level from the commit message
+        id: level
+        env:
+          MSG: ${{ github.event.head_commit.message }}
+        run: |
+          level=patch
+          if printf '%s' "$MSG" | grep -qi '#major'; then level=major
+          elif printf '%s' "$MSG" | grep -qi '#minor'; then level=minor; fi
+          echo "level=$level" >> "$GITHUB_OUTPUT"
+
+      - name: Bump on release/next
+        id: bump
+        env:
+          LEVEL: ${{ steps.level.outputs.level }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -C release/next
+          v=$(npm version "$LEVEL" --no-git-tag-version)
+          git commit -am "Release ${v} [skip bump]"
+          git push --force origin release/next
+          echo "version=${v}" >> "$GITHUB_OUTPUT"
+
+      - name: Open or update the release PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          VERSION: ${{ steps.bump.outputs.version }}
+          LEVEL: ${{ steps.level.outputs.level }}
+        run: node scripts/release-pr.js
+
+  tag:
+    if: ${{ contains(github.event.head_commit.message, '[skip bump]') }}
+    runs-on: goorg-ci
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Tag main with the package.json version
+        run: |
+          v="v$(node -p "require('./package.json').version")"
+          if git rev-parse -q --verify "refs/tags/${v}" >/dev/null; then echo "${v} already tagged"; exit 0; fi
+          git tag "${v}" "${GITHUB_SHA}"
+          git push origin "${v}"
