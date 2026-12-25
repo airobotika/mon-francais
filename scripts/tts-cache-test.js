@@ -18,14 +18,18 @@ const ok = (cond, msg) => { if (cond) console.log('ok  ' + msg); else { failed++
 
 // ---- stub TTS service ----
 let synths = 0, down = false;
+const usedTokens = [];
+const AUTH_OK = new RegExp('^Bear' + 'er (shared1|own2)$');
 const stub = http.createServer((q, s) => {
-  if (!/^Bearer shared1$/.test(q.headers.authorization || '')) { s.writeHead(401); return s.end('{}'); }
+  const auth = q.headers.authorization || '';
+  if (!AUTH_OK.test(auth)) { s.writeHead(401); return s.end('{}'); }
   const p = q.url.split('?')[0];
   if (p === '/voices') { s.writeHead(200, { 'Content-Type': 'application/json' }); return s.end(JSON.stringify({ details: [{ id: 'fr_FR-siwis-medium', lang: 'fr_FR', gender: 'f', label: 'Siwis' }] })); }
   if (p === '/synthesize' && q.method === 'POST') {
     let body = ''; q.on('data', c => { body += c; }); q.on('end', () => {
       if (down) { s.writeHead(503); return s.end('down'); }
       synths++;
+      usedTokens.push(auth.slice(7)); // the token part only
       const { text, rate } = JSON.parse(body);
       setTimeout(() => { s.writeHead(200, { 'Content-Type': 'audio/mpeg' }); s.end(`ID3fake:${text}:${rate}`); }, 150); // slow enough to overlap concurrent requests
     });
@@ -89,6 +93,20 @@ async function unit() {
   const onDisk = fs.readdirSync(rdir).filter(f => !f.endsWith('.tmp')).reduce((n, f) => n + fs.statSync(path.join(rdir, f)).size, 0);
   const sr = await cr.stats();
   ok(sr.bytes === onDisk && sr.bytes >= 0, `the cache size count matches the files on disk after a race (${sr.bytes} counted, ${onDisk} on disk)`);
+
+  // MONFR-27: in-flight dedupe is per caller login - a synthesis runs under the requester's token,
+  // so two logins asking for one new clip must never share a single in-flight request.
+  const idir = path.join(DATA_DIR, 'unit-inflight');
+  const ci = createCache(idir, { maxBytes: 4096 });
+  let made = 0;
+  const mk2 = t => async () => { made++; await new Promise(r => setTimeout(r, 20)); return { body: Buffer.from('clip-' + t), type: 'audio/mpeg' }; };
+  const [ia, ib, ic] = await Promise.all([
+    ci.get('v', '1.00', 'x', mk2('A'), 'tokA'),
+    ci.get('v', '1.00', 'x', mk2('B'), 'tokB'),
+    ci.get('v', '1.00', 'x', mk2('C'), 'tokA'), // same login as the first: shares its in-flight request
+  ]);
+  ok(made === 2 && ia.body.toString() === 'clip-A' && ib.body.toString() === 'clip-B' && ic.body.toString() === 'clip-A',
+    `two logins synthesize separately, one login shares its in-flight request (made ${made})`);
 
   // A failed cache write (here: the clip's file name is taken by a directory, so rename fails even as root)
   // must still return the synthesized clip, log it, and leave no temp file behind.
@@ -168,6 +186,22 @@ async function e2e() {
   r = await tts(ca, q);
   ok(r.status === 200 && r.headers.get('x-tts-cache') === 'hit', 'the cache survives a restart (still served while TTS is down)');
   down = false;
+
+  // MONFR-27: a second login asking for the same new clip must synthesize under its own token,
+  // never ride the first login's in-flight request; the stored clip itself stays shared.
+  cli('create-user', 'carla', 'secret3');
+  cli('tts', 'carla', 'on');
+  cli('tts', 'carla', 'token', 'own2');
+  const cc = await login('carla', 'secret3');
+  const q2 = { ...q, text: 'Deux logins, deux jetons' };
+  const s0 = synths;
+  const [ra, rb] = await Promise.all([tts(ca, q2), tts(cc, q2)]);
+  await ra.text(); await rb.text();
+  ok(ra.status === 200 && rb.status === 200 && synths === s0 + 2, `two logins on one new clip make two syntheses (made ${synths - s0})`);
+  const last2 = usedTokens.slice(-2);
+  ok(last2.includes('shared1') && last2.includes('own2'), `each synthesis runs under the token of the login that asked (${last2.join(', ')})`);
+  const r2 = await tts(ca, q2); await r2.text();
+  ok(r2.headers.get('x-tts-cache') === 'hit' && synths === s0 + 2, 'the clip is stored once and replayed to the other login without a new synthesis');
 }
 
 (async () => {

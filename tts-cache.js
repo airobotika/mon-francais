@@ -24,7 +24,7 @@ const NAME = /^([0-9a-f]{64})\.(mp3|wav|ogg|bin)$/;
 function createCache(dir, { maxBytes = 512 * 1024 * 1024, log = m => console.error(m) } = {}) {
   const index = new Map(); // hash -> { file, size, used }
   let total = 0, ready = null;
-  const inflight = new Map(); // hash -> Promise<{ body, type }>
+  const inflight = new Map(); // clip hash + caller fingerprint -> Promise<{ body, type }>
 
   function init() {
     if (!ready) ready = (async () => {
@@ -94,19 +94,23 @@ function createCache(dir, { maxBytes = 512 * 1024 * 1024, log = m => console.err
     }
   }
 
-  // Returns { body, type, hit }. make() is called only on a miss, at most once per key at a time;
-  // it must resolve to { body: Buffer, type: string } and throws on failure (nothing is cached then).
-  async function get(voice, rate, text, make) {
+  // Returns { body, type, hit }. make() is called only on a miss, at most once per key and caller
+  // login at a time; it must resolve to { body: Buffer, type: string } and throws on failure
+  // (nothing is cached then). `who` fingerprints the caller's TTS login: the synthesis runs under
+  // that login's token, so two different logins must never share one in-flight request (MONFR-27).
+  // The stored clip itself stays shared - it is the same audio whoever asks.
+  async function get(voice, rate, text, make, who) {
     await init();
     const hash = keyOf(voice, rate, text);
     const cached = await read(hash);
     if (cached) return { ...cached, hit: true };
-    if (!inflight.has(hash)) {
+    const ikey = who == null ? hash : hash + '\u0000' + who;
+    if (!inflight.has(ikey)) {
       const p = (async () => { const r = await make(); return write(hash, r.body, r.type); })();
-      inflight.set(hash, p);
-      p.then(() => inflight.delete(hash), () => inflight.delete(hash));
+      inflight.set(ikey, p);
+      p.then(() => inflight.delete(ikey), () => inflight.delete(ikey));
     }
-    return { ...(await inflight.get(hash)), hit: false };
+    return { ...(await inflight.get(ikey)), hit: false };
   }
 
   const stats = async () => { await init(); return { dir, files: index.size, bytes: total, maxBytes }; };
