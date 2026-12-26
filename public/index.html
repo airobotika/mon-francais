@@ -563,11 +563,23 @@ function sm2(prev,q,now){const p={ok:0,bad:0,...srsInit(prev)};
   if(q<3){p.n=0;p.iv=1;p.bad++}           // elrontva: elölről, holnap újra; az eredeti SM-2 szerint ef nem változik
   else{p.iv=p.n===0?1:p.n===1?6:Math.round(p.iv*p.ef);p.n++;
     p.ef=Math.max(EF_MIN,+(p.ef+(0.1-(5-q)*(0.08+(5-q)*0.02))).toFixed(2));if(q>=4)p.ok++;else p.bad++}
-  p.b=Math.min(6,p.n);p.due=now+p.iv*DAY-SRS_EARLY;p.last=now;return p}
+  // 4 órával korábban esedékes, hogy reggel is előjöjjön, de legkorábban holnap (éjfél után ismételve se jöjjön elő még aznap)
+  p.b=Math.min(6,p.n);p.due=Math.max(now+p.iv*DAY-SRS_EARLY,srsDayEnd(now));p.last=now;return p}
+// Esedékes-e ma (a nap végéig) a rekord; a régi, due nélküli/sérült rekord nem.
+const srsIsDue=(p,now)=>!!p&&typeof p.due==='number'&&p.due<srsDayEnd(now);
+// Egy ragozás-válasz hatása (MONFR-18, PR #33 review). Csak az esedékes ismétlés mozgatja az ütemezést és fogy a napi keretből (counted).
+// Új feladat: elindul az ütemezése, de nem ismétlés, nem fogy a keretből. Nem esedékes feladat (a Ragozás gyakorlás korábban elővette):
+// jó válasz nem növeli az intervallumot (csak az ok számláló nő), rossz válasz viszont felejtést jelez, ezért elölről indul (holnap).
+function srsReview(prev,q,now){
+  if(!prev)return{p:sm2(prev,q,now),counted:false};
+  if(srsIsDue(prev,now))return{p:sm2(prev,q,now),counted:true};
+  if(q<3)return{p:sm2(prev,q,now),counted:false};
+  const p={ok:0,bad:0,...srsInit(prev)};if(q>=4)p.ok++;else p.bad++;p.last=now;return{p,counted:false}}
 // A mai ismétlések: a nap végéig esedékes ragozás-kulcsok, a legrégebben lejárt elöl (azonos napon a nehezebb, kisebb ef-ű);
 // legfeljebb annyi, amennyi a napi keretből (cap) még maradt.
-function srsDueKeys(prog,now,done,cap){const end=srsDayEnd(now);
-  const due=Object.entries(prog||{}).filter(([k,p])=>k.startsWith('c|')&&p&&typeof p.due==='number'&&p.due<end)
+// usable(k): opcionális szűrő, a keret előtt fut, így a már nem ragozható kulcsok nem foglalnak helyet és nem számítanak bele.
+function srsDueKeys(prog,now,done,cap,usable){
+  const due=Object.entries(prog||{}).filter(([k,p])=>k.startsWith('c|')&&srsIsDue(p,now)&&(!usable||usable(k)))
     .sort((a,b)=>a[1].due-b[1].due||(a[1].ef||EF0)-(b[1].ef||EF0)||(a[0]<b[0]?-1:1)).map(([k])=>k);
   return{all:due.length,keys:due.slice(0,Math.max(0,(cap??SRS_CAP)-(done||0)))}}
 // Napi számláló: hány ragozás-ismétlés volt ma (a helyi naptári nap szerint); másnap nulláról indul.
@@ -576,7 +588,8 @@ const srsDone=(st,day)=>st&&st.day===day?st.n:0;
 function grade(key,res,retry){
   if(key.startsWith('c|')){const t=today();S.stats.days[t]=(S.stats.days[t]||0)+1;
     // ugyanabban a körben megismételt (korábban elrontott) feladat nem írja át az ütemezést, és nem fogy tőle a napi keret
-    if(!retry){S.prog[key]=sm2(S.prog[key],SRS_Q[res]??1,Date.now());S.stats.srs={day:t,n:srsDone(S.stats.srs,t)+1}}
+    // a napi keretből csak az esedékes ismétlés fogy (srsReview); a ráadás-gyakorlás nem tolja ki az intervallumot
+    if(!retry){const r=srsReview(S.prog[key],SRS_Q[res]??1,Date.now());S.prog[key]=r.p;if(r.counted)S.stats.srs={day:t,n:srsDone(S.stats.srs,t)+1}}
     save();return}
   const p=S.prog[key]||{b:0,due:0,ok:0,bad:0};
   if(res==='ok'){p.b=Math.min(6,p.b+1);p.ok++}else if(res==='near'){p.b=Math.max(0,p.b-1);p.bad++}else{p.b=0;p.bad++}
@@ -587,8 +600,10 @@ function pickItems(items,n,src){const now=Date.now();const info=items.map(x=>({.
   else{const due=shuffle(info.filter(x=>x.p&&x.p.due<=now)).sort((a,b)=>a.p.b-b.p.b);const fresh=info.filter(x=>!x.p);const later=shuffle(info.filter(x=>x.p&&x.p.due>now)).sort((a,b)=>a.p.due-b.p.due);sel=[...due,...fresh,...later]}
   return shuffle(sel.slice(0,n)).map(({p,...x})=>x)}
 function dueCount(skill,words){const now=Date.now();return words.filter(w=>{const p=S.prog['w|'+w.id+'|'+skill];return p&&p.due<=now}).length}
-function conjDue(){return srsItems(srsToday().keys).length}
-const srsToday=()=>srsDueKeys(S.prog,Date.now(),srsDone(S.stats.srs,today()),SRS_CAP);
+function conjDue(){return srsToday().items.length}
+// A mai lista: csak a ragozható kulcsok versenyeznek a napi keretért; items = a megjeleníthető/gyakorolható feladatok.
+function srsToday(){const res=srsResolver(),r=srsDueKeys(S.prog,Date.now(),srsDone(S.stats.srs,today()),SRS_CAP,k=>!!res(k));
+  return{all:r.all,keys:r.keys,items:r.keys.map(res)}}
 function maxBox(w){return Math.max(0,...['rec','write','dict'].map(s=>(S.prog['w|'+w.id+'|'+s]||{}).b||0))}
 function hardWords(words){return words.map(w=>{let ok=0,bad=0;for(const s of ['rec','write','dict']){const p=S.prog['w|'+w.id+'|'+s];if(p){ok+=p.ok;bad+=p.bad}}return{w,ok,bad}}).filter(x=>x.bad>0).sort((a,b)=>(b.bad/(b.ok+b.bad+1))-(a.bad/(a.ok+a.bad+1))||b.bad-a.bad).map(x=>x.w)}
 function streak(){let n=0;const d=new Date();if(!S.stats.days[today()])d.setDate(d.getDate()-1);while(S.stats.days[fmtDay(d)]){n++;d.setDate(d.getDate()-1)}return n}
@@ -754,12 +769,14 @@ function rHome(){const words=activeWords(),cd=conjDue();const learned=words.filt
 /* ---------- mai ismétlés (MONFR-18) ----------
    A ma esedékes ragozás-feladatok (ige + igeidő), napi legfeljebb SRS_CAP darab. A kulcsból visszakeressük az igét;
    ha már egyik forrásban sincs meg, a kulcs szövegét ragozzuk. Amit nem tudunk ragozni, kimarad (az ütemezése megmarad). */
-function srsItems(keys){const m=new Map();
+// Kulcs -> {k,v,tense} vagy null, ha nem ragozható; az eredményt megjegyzi (egy lista-felépítésen belül).
+function srsResolver(){const m=new Map(),memo=new Map();
   for(const v of [...conjVerbs(),...listVerbs(),...S.verbLists.flatMap(vlVerbs),...BUILTIN.map(v=>({fr:v.fr,src:v.fr,hu:v.hu}))])if(!m.has(v.fr))m.set(v.fr,v);
-  const out=[];for(const k of keys){const i=k.lastIndexOf('|'),fr=k.slice(2,i),tense=k.slice(i+1);if(!TN[tense])continue;
-    const v=m.get(fr)||{fr,src:fr,hu:verbHu(fr)};const c=conjugate(v.src);if(!c||!hasForms(c,tense))continue;out.push({k,v,tense})}
-  return out}
-function rToday(){const now=Date.now(),t=today(),done=srsDone(S.stats.srs,t),{all,keys}=srsToday(),items=srsItems(keys),left=Math.max(0,SRS_CAP-done);
+  return k=>{if(memo.has(k))return memo.get(k);let it=null;
+    const i=k.lastIndexOf('|'),fr=k.slice(2,i),tense=k.slice(i+1);
+    if(i>1&&TN[tense]){const v=m.get(fr)||{fr,src:fr,hu:verbHu(fr)};const c=conjugate(v.src);if(c&&hasForms(c,tense))it={k,v,tense}}
+    memo.set(k,it);return it}}
+function rToday(){const now=Date.now(),t=today(),done=srsDone(S.stats.srs,t),{all,keys,items}=srsToday(),left=Math.max(0,SRS_CAP-done);
   const when=p=>{const d=Math.floor((srsDayEnd(now)-srsDayEnd(p.due))/DAY);return d>0?`${d} napja esedékes`:'ma esedékes'};
   const rows=items.map(it=>`<tr><td><b>${esc(it.v.fr)}</b><div class="small muted">${esc(it.v.hu)}</div></td><td>${esc(TN[it.tense][1])}</td><td class="small muted" style="text-align:right">${when(S.prog[it.k])}</td></tr>`).join('');
   app.innerHTML=`${back}<h1 class="mt">📅 Mai ismétlés</h1><p class="muted">Azok a ragozások, amelyeket ma érdemes átismételni, hogy ne felejtsd el őket. Minél többször tudod, annál ritkábban jönnek elő újra.</p>
@@ -767,7 +784,7 @@ function rToday(){const now=Date.now(),t=today(),done=srsDone(S.stats.srs,t),{al
   <div class="card">${items.length?`<table class="words">${rows}</table><button class="btn block mt" data-act="starttoday">Ismétlés indítása ▶</button>`
    :`<p style="margin:0">${left?'Mára nincs esedékes ragozás. 🎉':'Mára elérted a napi keretet. 🎉 Holnap folytatjuk.'}</p><p class="small muted">Új igéket a <a href="#ragozas">Ragozás</a> oldalon gyakorolhatsz; amit ott egyszer kitöltöttél, az ide visszajön, amikor ideje.</p>`}
    ${all>keys.length&&left?`<p class="small muted mt">További ${all-keys.length} esedékes a napi kereten felül – ezek holnapra maradnak.</p>`:''}</div>`}
-ACT.starttoday=()=>{const items=srsItems(srsToday().keys);if(!items.length){route();return}startSession('ragozas',items);location.hash='ragozas'};
+ACT.starttoday=()=>{const items=srsToday().items;if(!items.length){route();return}startSession('ragozas',items);location.hash='ragozas'};
 
 /* ---------- külső anyagok ----------
    Válogatott francia tanulóoldalak (főleg gyerekeknek), magyar leírással; a linkek új ablakban nyílnak. */
