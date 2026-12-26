@@ -32,6 +32,7 @@ The file was built by hand from the class notes and dictionaries in `initial-dic
 
 - **Ragozás → Ragozó szótár** shows a verb in 12 tenses, grouped by mood: Indicatif (présent, passé composé, imparfait, plus-que-parfait, passé simple, futur proche, futur simple, futur antérieur), Conditionnel (présent, passé), Subjonctif présent, and Impératif. Tap a row to hear it, or press **▶ Mind** to hear the whole tense in order. The drill can practise every tense too.
 - The conjugation engine lives between the `/*ENGINE*/` markers in `public/index.html`. `scripts/conj-test.js` (part of `make test`) runs it in Node and checks known forms.
+- **Mai ismétlés** (📅 on the home page, `#mai`): today's conjugation reviews. Every verb + tense a user has drilled gets its own schedule (SM-2: next due date, interval, ease factor), saved with their progress in `S.prog['c|<verb>|<tense>']`. The drill grades itself: all forms right = good (interval grows: 1, 6, then × ease days), accents only = pass but the item gets harder (ease − 0.14, floor 1.3), any wrong form = back to 1 day. The list shows what is due by midnight, most overdue first, at most 20 reviews a day; the rest waits for tomorrow. A mistake repeated later in the same round does not move the schedule again. Records from before this feature (box numbers) carry over on their next review. The code sits between the `/*SRS*/` markers; `scripts/srs-test.js` (part of `make test`) checks it against a fixed date.
 - **Voices**: by default the browser's own voices are used. Settings lets you filter by accent (France / Canada / Belgium / Switzerland) and by female or male voice. The gender is guessed from the voice name. Which voices exist depends on the device: Edge and iPhone have many, desktop Chrome often only one. The chosen accent and gender are saved, so another device picks something similar. A voice switcher (🗣️) sits in the header on every page. It lists every French voice the device and the server offer, grouped by accent.
 - **Felolvasó** (📢 on the home page): paste or type any French text (up to 5000 characters) and it is read aloud sentence by sentence with the chosen voice, the current sentence highlighted. 🐢 reads it slowly, tapping a sentence replays just that one. The text is kept for the browser session. Long text is split into sentences (≤ 250 characters) because server voices take at most 300 characters per request.
 - **Külső anyagok** (🌍 on the home page): curated external French-learning sites in two tabs, for children and for 14+ learners (authentic media, teen topics, B1/B2 practice), each with a Hungarian description and age/level label, plus a suggested routine. Links open in a new window. The list lives in `RESOURCES` in `public/index.html`.
@@ -144,7 +145,7 @@ Coolify may deploy twice per merge (the merge commit, then the release commit); 
 ```
 make run     # http://localhost:3000, data in ./data
 make dev     # same, restarts on changes
-make test    # conjugation engine test + PWA test + TTS cache test + end-to-end smoke test (throwaway data dirs)
+make test    # conjugation engine test + spaced-repetition test + PWA test + TTS cache test + end-to-end smoke test (throwaway data dirs)
 make up / make down / make logs   # docker compose
 ```
 
