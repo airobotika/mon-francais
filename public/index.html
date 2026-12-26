@@ -549,7 +549,49 @@ const isActive=l=>l.base?!S.settings.baseOff.includes(l.id):l.active!==false;
 function allWords(onlyActive){const m=new Map();for(const l of allLists()){if(onlyActive&&!isActive(l))continue;for(const w of l.words)if(!m.has(w.id))m.set(w.id,w)}return[...m.values()]}
 const activeWords=()=>allWords(true);
 const INT=[0,1,2,4,8,16,32];
-function grade(key,res){const p=S.prog[key]||{b:0,due:0,ok:0,bad:0};
+/*SRS*/
+/* Ragozás ismétlési ütemezése (MONFR-18): SM-2 (SuperMemo 2) minden ige + igeidő párra, kulcs: 'c|<ige>|<igeidő>' az S.prog-ban.
+   Mezők: ef = könnyűségi szorzó (min. 1.3, kezdetben 2.5), iv = utolsó intervallum napban, n = sikeres ismétlések sora,
+   due = mikortól esedékes (ms), b = a régi doboz-mező, a régi kód (pickItems) még erre rendez.
+   Tiszta függvények, az időt paraméterként kapják: scripts/srs-test.js rögzített dátummal teszteli őket. */
+const SRS_CAP=20,EF_MIN=1.3,EF0=2.5,SRS_EARLY=4*3600e3;
+const SRS_Q={ok:4,near:3,bad:1}; // automatikus értékelés: minden alak jó = 4, csak ékezethiba = 3, bármely rossz alak = 1
+const srsDayEnd=now=>{const d=new Date(now);d.setHours(24,0,0,0);return d.getTime()};
+// Régi (doboz-alapú) rekordból SM-2 állapot: a megszerzett dobozt sikeres ismétlésként vesszük, az intervallum a régi INT[b].
+function srsInit(p){if(p&&typeof p.ef==='number')return p;const b=p&&p.b||0;return{...(p||{ok:0,bad:0,due:0}),b,ef:EF0,iv:INT[b]||0,n:b}}
+function sm2(prev,q,now){const p={ok:0,bad:0,...srsInit(prev)};
+  if(q<3){p.n=0;p.iv=1;p.bad++}           // elrontva: elölről, holnap újra; az eredeti SM-2 szerint ef nem változik
+  else{p.iv=p.n===0?1:p.n===1?6:Math.round(p.iv*p.ef);p.n++;
+    p.ef=Math.max(EF_MIN,+(p.ef+(0.1-(5-q)*(0.08+(5-q)*0.02))).toFixed(2));if(q>=4)p.ok++;else p.bad++}
+  // 4 órával korábban esedékes, hogy reggel is előjöjjön, de legkorábban holnap (éjfél után ismételve se jöjjön elő még aznap)
+  p.b=Math.min(6,p.n);p.due=Math.max(now+p.iv*DAY-SRS_EARLY,srsDayEnd(now));p.last=now;return p}
+// Esedékes-e ma (a nap végéig) a rekord; a régi, due nélküli/sérült rekord nem.
+const srsIsDue=(p,now)=>!!p&&typeof p.due==='number'&&p.due<srsDayEnd(now);
+// Egy ragozás-válasz hatása (MONFR-18, PR #33 review). Csak az esedékes ismétlés mozgatja az ütemezést és fogy a napi keretből (counted).
+// Új feladat: elindul az ütemezése, de nem ismétlés, nem fogy a keretből. Nem esedékes feladat (a Ragozás gyakorlás korábban elővette):
+// jó válasz nem növeli az intervallumot (csak az ok számláló nő), rossz válasz viszont felejtést jelez, ezért elölről indul (holnap).
+function srsReview(prev,q,now){
+  if(!prev)return{p:sm2(prev,q,now),counted:false};
+  if(srsIsDue(prev,now))return{p:sm2(prev,q,now),counted:true};
+  if(q<3)return{p:sm2(prev,q,now),counted:false};
+  const p={ok:0,bad:0,...srsInit(prev)};if(q>=4)p.ok++;else p.bad++;p.last=now;return{p,counted:false}}
+// A mai ismétlések: a nap végéig esedékes ragozás-kulcsok, a legrégebben lejárt elöl (azonos napon a nehezebb, kisebb ef-ű);
+// legfeljebb annyi, amennyi a napi keretből (cap) még maradt.
+// usable(k): opcionális szűrő, a keret előtt fut, így a már nem ragozható kulcsok nem foglalnak helyet és nem számítanak bele.
+function srsDueKeys(prog,now,done,cap,usable){
+  const due=Object.entries(prog||{}).filter(([k,p])=>k.startsWith('c|')&&srsIsDue(p,now)&&(!usable||usable(k)))
+    .sort((a,b)=>a[1].due-b[1].due||(a[1].ef||EF0)-(b[1].ef||EF0)||(a[0]<b[0]?-1:1)).map(([k])=>k);
+  return{all:due.length,keys:due.slice(0,Math.max(0,(cap??SRS_CAP)-(done||0)))}}
+// Napi számláló: hány ragozás-ismétlés volt ma (a helyi naptári nap szerint); másnap nulláról indul.
+const srsDone=(st,day)=>st&&st.day===day?st.n:0;
+/*END SRS*/
+function grade(key,res,retry){
+  if(key.startsWith('c|')){const t=today();S.stats.days[t]=(S.stats.days[t]||0)+1;
+    // ugyanabban a körben megismételt (korábban elrontott) feladat nem írja át az ütemezést, és nem fogy tőle a napi keret
+    // a napi keretből csak az esedékes ismétlés fogy (srsReview); a ráadás-gyakorlás nem tolja ki az intervallumot
+    if(!retry){const r=srsReview(S.prog[key],SRS_Q[res]??1,Date.now());S.prog[key]=r.p;if(r.counted)S.stats.srs={day:t,n:srsDone(S.stats.srs,t)+1}}
+    save();return}
+  const p=S.prog[key]||{b:0,due:0,ok:0,bad:0};
   if(res==='ok'){p.b=Math.min(6,p.b+1);p.ok++}else if(res==='near'){p.b=Math.max(0,p.b-1);p.bad++}else{p.b=0;p.bad++}
   p.due=Date.now()+INT[p.b]*DAY-(p.b?4*3600e3:0);p.last=Date.now();S.prog[key]=p;const t=today();S.stats.days[t]=(S.stats.days[t]||0)+1;save()}
 function pickItems(items,n,src){const now=Date.now();const info=items.map(x=>({...x,p:S.prog[x.k]}));let sel;
@@ -558,7 +600,10 @@ function pickItems(items,n,src){const now=Date.now();const info=items.map(x=>({.
   else{const due=shuffle(info.filter(x=>x.p&&x.p.due<=now)).sort((a,b)=>a.p.b-b.p.b);const fresh=info.filter(x=>!x.p);const later=shuffle(info.filter(x=>x.p&&x.p.due>now)).sort((a,b)=>a.p.due-b.p.due);sel=[...due,...fresh,...later]}
   return shuffle(sel.slice(0,n)).map(({p,...x})=>x)}
 function dueCount(skill,words){const now=Date.now();return words.filter(w=>{const p=S.prog['w|'+w.id+'|'+skill];return p&&p.due<=now}).length}
-function conjDue(){const now=Date.now();return Object.entries(S.prog).filter(([k,p])=>k.startsWith('c|')&&p.due<=now).length}
+function conjDue(){return srsToday().items.length}
+// A mai lista: csak a ragozható kulcsok versenyeznek a napi keretért; items = a megjeleníthető/gyakorolható feladatok.
+function srsToday(){const res=srsResolver(),r=srsDueKeys(S.prog,Date.now(),srsDone(S.stats.srs,today()),SRS_CAP,k=>!!res(k));
+  return{all:r.all,keys:r.keys,items:r.keys.map(res)}}
 function maxBox(w){return Math.max(0,...['rec','write','dict'].map(s=>(S.prog['w|'+w.id+'|'+s]||{}).b||0))}
 function hardWords(words){return words.map(w=>{let ok=0,bad=0;for(const s of ['rec','write','dict']){const p=S.prog['w|'+w.id+'|'+s];if(p){ok+=p.ok;bad+=p.bad}}return{w,ok,bad}}).filter(x=>x.bad>0).sort((a,b)=>(b.bad/(b.ok+b.bad+1))-(a.bad/(a.ok+a.bad+1))||b.bad-a.bad).map(x=>x.w)}
 function streak(){let n=0;const d=new Date();if(!S.stats.days[today()])d.setDate(d.getDate()-1);while(S.stats.days[fmtDay(d)]){n++;d.setDate(d.getDate()-1)}return n}
@@ -687,7 +732,7 @@ const MODES={
 };
 let SES=null,IMP=null,OPEN=null,CONFIRM=null;
 function route(){const h=location.hash.replace('#','');speechStop();hdrVoice();if(SES&&SES.mode!==h)SES=null;window.scrollTo(0,0);
-  if(h==='szavak')return rLists();if(h==='felolvaso')return rReader();if(h==='anyagok')return rResources();if(h==='beallitasok')return rSettings();
+  if(h==='mai')return rToday();if(h==='szavak')return rLists();if(h==='felolvaso')return rReader();if(h==='anyagok')return rResources();if(h==='beallitasok')return rSettings();
   if(MODES[h])return SES?renderItem():(h==='ragozas'?rConjSetup():rSetup(h));
   rHome()}
 window.addEventListener('hashchange',()=>{CONFIRM=null;route()});
@@ -714,12 +759,32 @@ ACT.baseall=a=>{S.settings.baseOff=a.dataset.on==='1'?[]:BASE.map(l=>l.id);save(
 const SRC=[['smart','Okos (esedékes + új)'],['hard','Nehéz szavak'],['random','Véletlen']];
 
 /* ---------- főoldal ---------- */
-function rHome(){const words=activeWords();const learned=words.filter(w=>maxBox(w)>=4).length;const hard=hardWords(words).slice(0,5);
+function rHome(){const words=activeWords(),cd=conjDue();const learned=words.filter(w=>maxBox(w)>=4).length;const hard=hardWords(words).slice(0,5);
   app.innerHTML=`<h1>Bonjour ! 👋</h1><p class="muted">Mit gyakorolunk ma? Napi 10 perc többet ér, mint heti egy óra.</p>
   <div class="stats"><div class="stat"><b>🔥 ${streak()}</b><span>napos sorozat</span></div><div class="stat"><b>${S.stats.days[today()]||0}</b><span>válasz ma</span></div><div class="stat"><b>${words.length}</b><span>aktív szó</span></div><div class="stat"><b>⭐ ${learned}</b><span>megtanult szó</span></div></div>
-  <div class="grid">${Object.entries(MODES).map(([k,M])=>{const d=M.skill==='conj'?conjDue():dueCount(M.skill,words);return`<a class="mode" href="#${k}">${d?`<span class="badge" title="esedékes ismétlés">${d}</span>`:''}<span class="ic">${M.ic}</span><b>${M.title}</b><span>${M.desc}</span></a>`}).join('')}<a class="mode" href="#felolvaso"><span class="ic">📢</span><b>Felolvasó</b><span>Bármilyen francia szöveg</span></a><a class="mode" href="#anyagok"><span class="ic">🌍</span><b>Külső anyagok</b><span>Oldalak, mesék, videók</span></a><a class="mode" href="#szavak"><span class="ic">📚</span><b>Szólisták</b><span>CSV feltöltés, szavak</span></a></div>
+  <div class="grid">${Object.entries(MODES).map(([k,M])=>{const d=M.skill==='conj'?cd:dueCount(M.skill,words);return`<a class="mode" href="#${k}">${d?`<span class="badge" title="esedékes ismétlés">${d}</span>`:''}<span class="ic">${M.ic}</span><b>${M.title}</b><span>${M.desc}</span></a>`}).join('')}<a class="mode" href="#mai">${cd?`<span class="badge" title="mai ismétlés">${cd}</span>`:''}<span class="ic">📅</span><b>Mai ismétlés</b><span>Esedékes ragozások</span></a><a class="mode" href="#felolvaso"><span class="ic">📢</span><b>Felolvasó</b><span>Bármilyen francia szöveg</span></a><a class="mode" href="#anyagok"><span class="ic">🌍</span><b>Külső anyagok</b><span>Oldalak, mesék, videók</span></a><a class="mode" href="#szavak"><span class="ic">📚</span><b>Szólisták</b><span>CSV feltöltés, szavak</span></a></div>
   <div class="card mt">${listChips()}</div>
   ${hard.length?`<div class="card"><h3>😬 A legnehezebb szavaid</h3><table class="words">${hard.map(w=>`<tr><td><b>${esc(w.fr)}</b></td><td>${esc(w.hu)}</td><td style="text-align:right"><button class="btn sm light" data-act="sayw" data-t="${esc(speakText(w.fr))}">🔊</button></td></tr>`).join('')}</table><p class="small muted mt">Tipp: gyakorlásnál válaszd a „Nehéz szavak” lehetőséget.</p></div>`:''}`}
+
+/* ---------- mai ismétlés (MONFR-18) ----------
+   A ma esedékes ragozás-feladatok (ige + igeidő), napi legfeljebb SRS_CAP darab. A kulcsból visszakeressük az igét;
+   ha már egyik forrásban sincs meg, a kulcs szövegét ragozzuk. Amit nem tudunk ragozni, kimarad (az ütemezése megmarad). */
+// Kulcs -> {k,v,tense} vagy null, ha nem ragozható; az eredményt megjegyzi (egy lista-felépítésen belül).
+function srsResolver(){const m=new Map(),memo=new Map();
+  for(const v of [...conjVerbs(),...listVerbs(),...S.verbLists.flatMap(vlVerbs),...BUILTIN.map(v=>({fr:v.fr,src:v.fr,hu:v.hu}))])if(!m.has(v.fr))m.set(v.fr,v);
+  return k=>{if(memo.has(k))return memo.get(k);let it=null;
+    const i=k.lastIndexOf('|'),fr=k.slice(2,i),tense=k.slice(i+1);
+    if(i>1&&TN[tense]){const v=m.get(fr)||{fr,src:fr,hu:verbHu(fr)};const c=conjugate(v.src);if(c&&hasForms(c,tense))it={k,v,tense}}
+    memo.set(k,it);return it}}
+function rToday(){const now=Date.now(),t=today(),done=srsDone(S.stats.srs,t),{all,keys,items}=srsToday(),left=Math.max(0,SRS_CAP-done);
+  const when=p=>{const d=Math.floor((srsDayEnd(now)-srsDayEnd(p.due))/DAY);return d>0?`${d} napja esedékes`:'ma esedékes'};
+  const rows=items.map(it=>`<tr><td><b>${esc(it.v.fr)}</b><div class="small muted">${esc(it.v.hu)}</div></td><td>${esc(TN[it.tense][1])}</td><td class="small muted" style="text-align:right">${when(S.prog[it.k])}</td></tr>`).join('');
+  app.innerHTML=`${back}<h1 class="mt">📅 Mai ismétlés</h1><p class="muted">Azok a ragozások, amelyeket ma érdemes átismételni, hogy ne felejtsd el őket. Minél többször tudod, annál ritkábban jönnek elő újra.</p>
+  <div class="stats"><div class="stat"><b>${items.length}</b><span>vár ma</span></div><div class="stat"><b>${done} / ${SRS_CAP}</b><span>napi keretből kész</span></div></div>
+  <div class="card">${items.length?`<table class="words">${rows}</table><button class="btn block mt" data-act="starttoday">Ismétlés indítása ▶</button>`
+   :`<p style="margin:0">${left?'Mára nincs esedékes ragozás. 🎉':'Mára elérted a napi keretet. 🎉 Holnap folytatjuk.'}</p><p class="small muted">Új igéket a <a href="#ragozas">Ragozás</a> oldalon gyakorolhatsz; amit ott egyszer kitöltöttél, az ide visszajön, amikor ideje.</p>`}
+   ${all>keys.length&&left?`<p class="small muted mt">További ${all-keys.length} esedékes a napi kereten felül – ezek holnapra maradnak.</p>`:''}</div>`}
+ACT.starttoday=()=>{const items=srsToday().items;if(!items.length){route();return}startSession('ragozas',items);location.hash='ragozas'};
 
 /* ---------- külső anyagok ----------
    Válogatott francia tanulóoldalak (főleg gyerekeknek), magyar leírással; a linkek új ablakban nyílnak. */
@@ -859,7 +924,7 @@ function startSession(mode,sel){SES={mode,queue:sel.map(x=>({...x,rep:0})),pos:0
 const cur=()=>SES.queue[SES.pos];
 function qHead(){const s=SES;return`<div class="qhead"><span>${s.pos+1} / ${s.queue.length}</span><span>✅ ${s.right} &nbsp; ❌ ${s.wrong}</span><button class="btn sm light" data-act="quit">Kilépés</button></div><div class="prog"><i style="width:${Math.round(s.pos/s.queue.length*100)}%"></i></div>`}
 function renderItem(){if(SES.pos>=SES.queue.length)return rFinish();({kartyak:rCard,kviz:rQuiz,diktalas:rDict,iras:rWrite,ragozas:rConj})[SES.mode]()}
-function answer(res){const s=SES,it=cur();if(s.answered)return;s.answered=true;grade(it.k,res);if(!(it.k in s.first))s.first[it.k]=res==='ok';
+function answer(res){const s=SES,it=cur();if(s.answered)return;s.answered=true;grade(it.k,res,it.rep>0||!!it.again);if(!(it.k in s.first))s.first[it.k]=res==='ok';
   if(res==='ok')s.right++;else{s.wrong++;s.mistakes.set(it.k,it);if(it.rep<2)s.queue.splice(Math.min(s.queue.length,s.pos+3),0,{...it,rep:it.rep+1,opts:null,hints:0,d:null})}}
 function next(){if(!SES)return;SES.pos++;SES.answered=false;speechStop();renderItem()}
 ACT.next=()=>next();
@@ -1051,7 +1116,7 @@ function rFinish(){const s=SES;const keys=Object.keys(s.first),good=keys.filter(
   app.innerHTML=`<div class="card center"><div style="font-size:54px">${em}</div><div class="score">${pct}%</div><p class="muted">${good} / ${keys.length} elsőre helyes</p><p><b>${msg}</b></p>
   <div class="row" style="justify-content:center">${mist.length?`<button class="btn red" data-act="retry">🔁 Hibák gyakorlása (${mist.length})</button>`:''}<button class="btn ghost" data-act="quit">Új kör</button><a class="btn light" href="#">Főoldal</a></div></div>
   ${mist.length?`<div class="card"><h3>Ezeket érdemes még gyakorolni</h3><table class="words">${mist.map(row).join('')}</table></div>`:''}`}
-ACT.retry=()=>{const m=[...SES.mistakes.values()].map(({k,w,v,tense})=>({k,w,v,tense}));startSession(SES.mode,shuffle(m))};
+ACT.retry=()=>{const m=[...SES.mistakes.values()].map(({k,w,v,tense})=>({k,w,v,tense,again:true}));startSession(SES.mode,shuffle(m))};
 
 /* billentyűzet */
 document.addEventListener('keydown',e=>{const tag=(e.target.tagName||'').toLowerCase();
