@@ -141,6 +141,12 @@ button.ttsretry::after{content:'↻';position:absolute;top:-8px;right:-8px;backg
 .rdsents span{cursor:pointer;border-radius:6px;padding:1px 2px}
 .rdsents span:hover{background:#f3eee4}
 .rdsents span.playing{background:var(--blue-soft);color:var(--blue)}
+.numgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:8px}
+.numt{font:inherit;color:var(--ink);display:flex;flex-direction:column;justify-content:center;gap:2px;min-height:62px;padding:8px;border:2px solid var(--line);border-radius:14px;background:#fff;cursor:pointer;text-align:center;overflow-wrap:anywhere}
+.numt b{font-family:Fraunces,serif;font-size:22px;line-height:1.15}
+.numt span{font-size:13.5px;line-height:1.25;color:var(--muted)}
+.numt.playing{border-color:var(--blue);background:var(--blue-soft)}
+.opts.nums{grid-template-columns:1fr 1fr}.opts.nums .opt{font-size:22px;text-align:center}
 .tw{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line)}
 .tw:first-of-type{border-top:0;padding-top:4px}
 .tw .twb{display:flex;flex-direction:column;gap:4px;flex:none}
@@ -203,6 +209,8 @@ pre.code{background:#fff;border-radius:10px;padding:10px;overflow:auto;font-size
 </div>
 <div class="toast" id="toast" role="status"></div>
 <script src="/twisters.js?v=__APP_VERSION__" charset="utf-8"></script>
+<script src="/numbers.js?v=__APP_VERSION__" charset="utf-8"></script>
+<script src="/audio/numbers/manifest.js?v=__APP_VERSION__" charset="utf-8"></script>
 <script>
 'use strict';
 const $=s=>document.querySelector(s);
@@ -530,7 +538,7 @@ const forgetPage=()=>{try{return'caches'in window?caches.delete('mf-pages').catc
 const toLogin=()=>{forgetPage().then(()=>location.replace('/login'))};
 function makeWord(fr,hu,type,note){fr=String(fr||'').trim();hu=String(hu||'').trim();const t=String(type||'').trim();return{id:hash(fold(norm(fr))),fr,hu,type:t,note:String(note||'').trim(),verb:detectVerb(fr,hu,t)}}
 function detectVerb(fr,hu,t){const tn=deacc(String(t||'').toLowerCase());if(tn&&/ige|verb/.test(tn))return !!verbInfo(fr,hu,false);if(tn&&!/kif|expr/.test(tn))return false;return !!verbInfo(fr,hu,true)}
-function defaultState(){return{v:1,lists:[],prog:{},settings:{size:12,csize:8,article:true,autoplay:true,rate:0.9,voice:'',tenses:['pres','pc'],cardDir:'fr',src:'smart',conjSrc:['lists','builtin'],baseOff:[],engine:'browser',serverVoice:'',dialect:'any',gender:'any',mnemo:false},mnemo:{},verbLists:[],stats:{days:{}},updatedAt:0}}
+function defaultState(){return{v:1,lists:[],prog:{},settings:{size:12,csize:8,article:true,autoplay:true,rate:0.9,voice:'',tenses:['pres','pc'],cardDir:'fr',src:'smart',conjSrc:['lists','builtin'],baseOff:[],engine:'browser',serverVoice:'',dialect:'any',gender:'any',mnemo:false,numGroups:['a'],numEx:'hear'},mnemo:{},verbLists:[],stats:{days:{}},updatedAt:0}}
 function migrate(o){const d=defaultState();o=o||{};return{...d,...o,settings:{...d.settings,...(o.settings||{})},stats:{days:{},...(o.stats||{})},prog:o.prog||{},mnemo:o.mnemo&&typeof o.mnemo==='object'?o.mnemo:{},verbLists:Array.isArray(o.verbLists)?o.verbLists:[],lists:Array.isArray(o.lists)?o.lists:d.lists}}
 function load(){try{const r=localStorage.getItem(KEY);if(r)return migrate(JSON.parse(r))}catch(e){}return defaultState()}
 function save(){S.updatedAt=Date.now();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}pushCloud()}
@@ -652,9 +660,25 @@ function srvAudio(text,rate){const voice=srvVoice(),key=voice+'|'+rate+'|'+text;
   AUDCACHE.set(key,p);p.catch(()=>AUDCACHE.delete(key));
   if(AUDCACHE.size>300){const [k,v]=AUDCACHE.entries().next().value;AUDCACHE.delete(k);v.then(u=>URL.revokeObjectURL(u),()=>{})}
   return p}
+/* Előre elkészített hangok (Számok modul, scripts/gen-numbers-audio.js): ha a választott szerver hanggal megvan a szöveg,
+   a kész mp3 szól, a TTS-szolgáltatás nélkül (akkor is, ha az éppen nem érhető el). Minden felvétel 1-es tempójú,
+   a beállított tempót és a 🐢 lassítást a lejátszó playbackRate-je adja (a hangmagasság nem változik). */
+const NUMS=typeof NUMBERS==='undefined'?[]:NUMBERS,NUMKEY=new Map(typeof NUMAUDIO==='undefined'?[]:[...NUMS,VOICE_HELLO].map(x=>[x.fr,x.key]));
+function numFolder(){if(S.settings.engine!=='server'||typeof NUMAUDIO==='undefined')return'';return NUMAUDIO.voices[srvVoice()||S.settings.serverVoice]||''}
+function numClip(text){const key=NUMKEY.get(text),f=key&&numFolder();return f?f+'/'+key:''}
+const NUMBLOB=new Map(); // hang/kulcs → blob-URL ígérete; külön az AUDCACHE-től, hogy ne szorítsák ki egymást
+function numAudio(clip){let p=NUMBLOB.get(clip);if(!p){p=fetch(`/audio/numbers/${clip}.mp3?v=${NUMAUDIO.v}`).then(async r=>{if(!r.ok)throw new Error('HTTP '+r.status);return URL.createObjectURL(await r.blob())});
+  NUMBLOB.set(clip,p);p.catch(()=>NUMBLOB.delete(clip))}return p}
+// A választott hang összes számát előre letölti (egyszerre 6-ot), elöl a kijelölt csoportokkal.
+let NUMGEN=0;
+function numPreload(){const f=numFolder(),gen=++NUMGEN;if(!f)return;const on=S.settings.numGroups,q=[...NUMS.filter(x=>on.includes(x.group)),...NUMS.filter(x=>!on.includes(x.group))];
+  for(let i=0;i<6;i++)(async()=>{while(q.length&&gen===NUMGEN)await numAudio(f+'/'+q.shift().key).catch(()=>{})})()}
+// Egy szöveg szerver hangja: {url, rate}, ahol rate a lejátszó sebessége (az igény szerint készülő hang már eleve jó tempójú).
+function srvSound(text,slow){const live=()=>srvAudio(text,srvRate(slow)).then(url=>({url,rate:1})),clip=numClip(text);
+  return clip?numAudio(clip).then(url=>({url,rate:+srvRate(slow)}),e=>{if(useServer())return live();throw e}):live()}
 /* Visszajelzés a gombon (MONFR-14): ha a szerver hang nem jött meg, a legutóbb megnyomott lejátszógomb ↻ jelet kap
    (a böngészőhang közben felolvas, az oldal használható marad); újra koppintva újra próbáljuk, sikeres szerverhangnál eltűnik. */
-const PLAYACTS=/^(say|sayk|sayw|sayrow|slow|playall|playdrill|rdplay|rdone|twplay|resplay|testvoice)$/;
+const PLAYACTS=/^(say|sayk|sayw|sayrow|slow|playall|playdrill|rdplay|rdone|twplay|resplay|testvoice|numsay|numall)$/;
 let PLAYEL=null;
 const RETRY_TITLE='A szerver hang most nem érhető el, a böngésző hangja szólt. Koppints újra, és újra megpróbálom.';
 function markRetry(el,on){if(!el||!document.contains(el))return;el.classList.toggle('ttsretry',on);
@@ -677,18 +701,18 @@ function speak1(text,slow,gen){const el=PLAYEL;return new Promise(done=>{if(gen!
   // és ha mégis futna valami böngészőhang, a szerver hang indulásakor elhallgattatjuk.
   const server=()=>{arm(15000+text.length*180);
     let failed=false,started=false;const fail=why=>{if(gen!==SPKGEN)return end();if(failed||started)return;failed=true;console.warn('server TTS:',why);srvFail(why);markRetry(el,true);browser()};
-    srvAudio(text,srvRate(slow)).then(url=>{if(gen!==SPKGEN)return end();const a=AUD_EL;AUD=a;
+    srvSound(text,slow).then(({url,rate})=>{if(gen!==SPKGEN)return end();const a=AUD_EL;AUD=a;
       a.onplaying=()=>{if(gen!==SPKGEN)return;started=true;markRetry(el,false);try{speechSynthesis.cancel()}catch(e){}UTT.clear()};
       a.onended=()=>{if(a.src===url)end()};
       a.onerror=()=>{if(a.src!==url||(a.error&&a.error.code===1))return;if(started)return end();fail('lejátszási hiba')};
-      a.src=url;
+      a.defaultPlaybackRate=rate;a.src=url;a.playbackRate=rate; // a src beállítása visszaállítja a sebességet a defaultPlaybackRate-re
       const p=a.play();if(p)p.catch(e=>{if(gen!==SPKGEN)return end();if(e&&e.name==='AbortError')return;fail(e&&e.name==='NotAllowedError'?'play':(e&&e.message)||'lejátszási hiba')})},e=>fail(e.message||'hálózati hiba'))};
-  const go=()=>{if(gen!==SPKGEN)return end();if(useServer())return server();
+  const go=()=>{if(gen!==SPKGEN)return end();if(useServer()||numClip(text))return server();
     // Szerver hangot választott, de az állapotlekérés szerint most nem elérhető: jelezzük a gombon, és újra lekérdezzük,
     // hogy a következő koppintás már a helyreállt szerverhangot használja.
     if(S.settings.engine==='server'){srvFail(SRV.error||'nincs hozzáférés');markRetry(el,true);loadTTS()}browser()};
   // Szerver hangot választott, de még nem tudjuk, elérhető-e: megvárjuk (legfeljebb 4 mp), nem szólunk közben böngészőhangon.
-  if(S.settings.engine==='server'&&!SRVLOADED){arm(8000+text.length*180);Promise.race([TTSP||loadTTS(),new Promise(r=>setTimeout(r,4000))]).then(go)}
+  if(S.settings.engine==='server'&&!SRVLOADED&&!numClip(text)){arm(8000+text.length*180);Promise.race([TTSP||loadTTS(),new Promise(r=>setTimeout(r,4000))]).then(go)}
   else go()})}
 // SPKEND: a még szóló felolvasások lezárói – megállításkor azonnal teljesülnek (a szerverhang szüneteltetése nem ad „ended” eseményt).
 // SAYP: a legutóbbi say() ígérete; speechIdle() akkor teljesül, ha már semmi nem szól (közben indított újrajátszást is kivár).
@@ -697,8 +721,8 @@ function say(text,slow){text=String(text||'').trim();if(!text)return Promise.res
 async function speechIdle(){let p;do{p=SAYP;await p}while(p!==SAYP)}
 // Több alak egymás után; onStep(i) jelzi, melyik szól éppen (-1 = vége). Szerver hangnál előre letöltjük az összeset.
 async function sayAll(list,onStep,slow){speechStop();const gen=SPKGEN;slow=!!slow;
-  if(useServer())list.slice(0,40).forEach(t=>srvAudio(t,srvRate(slow)).catch(()=>{}));
-  for(let i=0;i<list.length&&gen===SPKGEN;i++){onStep&&onStep(i);if(useServer()&&list[i+40])srvAudio(list[i+40],srvRate(slow)).catch(()=>{});await speak1(list[i],slow,gen);if(gen===SPKGEN)await new Promise(r=>setTimeout(r,280))}
+  const pre=t=>{if(t&&(useServer()||numClip(t)))srvSound(t,slow).catch(()=>{})};list.slice(0,40).forEach(pre);
+  for(let i=0;i<list.length&&gen===SPKGEN;i++){onStep&&onStep(i);pre(list[i+40]);await speak1(list[i],slow,gen);if(gen===SPKGEN)await new Promise(r=>setTimeout(r,280))}
   if(gen===SPKGEN&&onStep)onStep(-1)}
 function speechStop(){SPKGEN++;[...SPKEND].forEach(f=>f());try{speechSynthesis.cancel()}catch(e){}UTT.clear();if(AUD){try{AUD.pause()}catch(e){}AUD=null}try{ttsCap&&ttsCap.stop()}catch(e){}}
 let unlocked=false;function unlockSpeech(){if(unlocked)return;unlocked=true;try{const u=new SpeechSynthesisUtterance(' ');u.volume=0;speechSynthesis.speak(u)}catch(e){}}
@@ -712,7 +736,7 @@ function hdrVoice(){const el=$('#hvoice');if(el)el.innerHTML=voiceSel()}
 document.addEventListener('change',e=>{const el=e.target;if(!el.matches||!el.matches('[data-voicesel]'))return;const v=el.value,st=S.settings;
   if(v.startsWith('s:')){st.engine='server';st.serverVoice=v.slice(2);const sv=SRV.voices.find(x=>x.id===st.serverVoice);if(sv){st.dialect=sv.lang||'any';st.gender=sv.gender||'any'}}
   else{st.engine='browser';st.voice=v.slice(2);const bv=VOICES.find(x=>x.voiceURI===st.voice);if(bv){st.dialect=DIALECTS.some(x=>x[0]===vDial(bv))?vDial(bv):'any';st.gender=vGender(bv)||'any'}}
-  save();loadVoices();hdrVoice();if(!SES&&location.hash==='#beallitasok')rSettings();say('Bonjour ! Je parle français.')});
+  save();loadVoices();hdrVoice();if(!SES&&location.hash==='#beallitasok')rSettings();say('Bonjour ! Je parle français.');if(location.hash==='#szamok')numPreload()});
 
 /* ---------- ékezetes billentyűk ---------- */
 const ACC=['é','è','ê','ë','à','â','ç','î','ï','ô','û','ù','ü','œ',"'",'-'];
@@ -732,7 +756,7 @@ const MODES={
 };
 let SES=null,IMP=null,OPEN=null,CONFIRM=null;
 function route(){const h=location.hash.replace('#','');speechStop();hdrVoice();if(SES&&SES.mode!==h)SES=null;window.scrollTo(0,0);
-  if(h==='mai')return rToday();if(h==='szavak')return rLists();if(h==='felolvaso')return rReader();if(h==='anyagok')return rResources();if(h==='beallitasok')return rSettings();
+  if(h==='mai')return rToday();if(h==='szamok'){numPreload();return SES?renderItem():rNums()}if(h==='szavak')return rLists();if(h==='felolvaso')return rReader();if(h==='anyagok')return rResources();if(h==='beallitasok')return rSettings();
   if(MODES[h])return SES?renderItem():(h==='ragozas'?rConjSetup():rSetup(h));
   rHome()}
 window.addEventListener('hashchange',()=>{CONFIRM=null;route()});
@@ -759,10 +783,10 @@ ACT.baseall=a=>{S.settings.baseOff=a.dataset.on==='1'?[]:BASE.map(l=>l.id);save(
 const SRC=[['smart','Okos (esedékes + új)'],['hard','Nehéz szavak'],['random','Véletlen']];
 
 /* ---------- főoldal ---------- */
-function rHome(){const words=activeWords(),cd=conjDue();const learned=words.filter(w=>maxBox(w)>=4).length;const hard=hardWords(words).slice(0,5);
+function rHome(){const words=activeWords(),cd=conjDue(),nd=numDue();const learned=words.filter(w=>maxBox(w)>=4).length;const hard=hardWords(words).slice(0,5);
   app.innerHTML=`<h1>Bonjour ! 👋</h1><p class="muted">Mit gyakorolunk ma? Napi 10 perc többet ér, mint heti egy óra.</p>
   <div class="stats"><div class="stat"><b>🔥 ${streak()}</b><span>napos sorozat</span></div><div class="stat"><b>${S.stats.days[today()]||0}</b><span>válasz ma</span></div><div class="stat"><b>${words.length}</b><span>aktív szó</span></div><div class="stat"><b>⭐ ${learned}</b><span>megtanult szó</span></div></div>
-  <div class="grid">${Object.entries(MODES).map(([k,M])=>{const d=M.skill==='conj'?cd:dueCount(M.skill,words);return`<a class="mode" href="#${k}">${d?`<span class="badge" title="esedékes ismétlés">${d}</span>`:''}<span class="ic">${M.ic}</span><b>${M.title}</b><span>${M.desc}</span></a>`}).join('')}<a class="mode" href="#mai">${cd?`<span class="badge" title="mai ismétlés">${cd}</span>`:''}<span class="ic">📅</span><b>Mai ismétlés</b><span>Esedékes ragozások</span></a><a class="mode" href="#felolvaso"><span class="ic">📢</span><b>Felolvasó</b><span>Bármilyen francia szöveg</span></a><a class="mode" href="#anyagok"><span class="ic">🌍</span><b>Külső anyagok</b><span>Oldalak, mesék, videók</span></a><a class="mode" href="#szavak"><span class="ic">📚</span><b>Szólisták</b><span>CSV feltöltés, szavak</span></a></div>
+  <div class="grid">${Object.entries(MODES).map(([k,M])=>{const d=M.skill==='conj'?cd:dueCount(M.skill,words);return`<a class="mode" href="#${k}">${d?`<span class="badge" title="esedékes ismétlés">${d}</span>`:''}<span class="ic">${M.ic}</span><b>${M.title}</b><span>${M.desc}</span></a>`}).join('')}<a class="mode" href="#mai">${cd?`<span class="badge" title="mai ismétlés">${cd}</span>`:''}<span class="ic">📅</span><b>Mai ismétlés</b><span>Esedékes ragozások</span></a><a class="mode" href="#szamok">${nd?`<span class="badge" title="esedékes ismétlés">${nd}</span>`:''}<span class="ic">🔢</span><b>Számok</b><span>Hallgasd, írd, ismerd fel</span></a><a class="mode" href="#felolvaso"><span class="ic">📢</span><b>Felolvasó</b><span>Bármilyen francia szöveg</span></a><a class="mode" href="#anyagok"><span class="ic">🌍</span><b>Külső anyagok</b><span>Oldalak, mesék, videók</span></a><a class="mode" href="#szavak"><span class="ic">📚</span><b>Szólisták</b><span>CSV feltöltés, szavak</span></a></div>
   <div class="card mt">${listChips()}</div>
   ${hard.length?`<div class="card"><h3>😬 A legnehezebb szavaid</h3><table class="words">${hard.map(w=>`<tr><td><b>${esc(w.fr)}</b></td><td>${esc(w.hu)}</td><td style="text-align:right"><button class="btn sm light" data-act="sayw" data-t="${esc(speakText(w.fr))}">🔊</button></td></tr>`).join('')}</table><p class="small muted mt">Tipp: gyakorlásnál válaszd a „Nehéz szavak” lehetőséget.</p></div>`:''}`}
 
@@ -923,7 +947,7 @@ ACT.start=a=>{const mode=a.dataset.mode,M=MODES[mode];const items=activeWords().
 function startSession(mode,sel){SES={mode,queue:sel.map(x=>({...x,rep:0})),pos:0,right:0,wrong:0,first:{},mistakes:new Map(),answered:false};unlockSpeech();window.scrollTo(0,0);renderItem()}
 const cur=()=>SES.queue[SES.pos];
 function qHead(){const s=SES;return`<div class="qhead"><span>${s.pos+1} / ${s.queue.length}</span><span>✅ ${s.right} &nbsp; ❌ ${s.wrong}</span><button class="btn sm light" data-act="quit">Kilépés</button></div><div class="prog"><i style="width:${Math.round(s.pos/s.queue.length*100)}%"></i></div>`}
-function renderItem(){if(SES.pos>=SES.queue.length)return rFinish();({kartyak:rCard,kviz:rQuiz,diktalas:rDict,iras:rWrite,ragozas:rConj})[SES.mode]()}
+function renderItem(){if(SES.pos>=SES.queue.length)return rFinish();({kartyak:rCard,kviz:rQuiz,diktalas:rDict,iras:rWrite,ragozas:rConj,szamok:rNum})[SES.mode]()}
 function answer(res){const s=SES,it=cur();if(s.answered)return;s.answered=true;grade(it.k,res,it.rep>0||!!it.again);if(!(it.k in s.first))s.first[it.k]=res==='ok';
   if(res==='ok')s.right++;else{s.wrong++;s.mistakes.set(it.k,it);if(it.rep<2)s.queue.splice(Math.min(s.queue.length,s.pos+3),0,{...it,rep:it.rep+1,opts:null,hints:0,d:null})}}
 function next(){if(!SES)return;SES.pos++;SES.answered=false;speechStop();renderItem()}
@@ -931,7 +955,7 @@ ACT.next=()=>next();
 ACT.quit=()=>{SES=null;route()};
 const focusAns=()=>setTimeout(()=>{const el=$('#ans')||$('input.ci');el&&el.focus()},60);
 const OKMSG=['Bravo ! 🎉','Super ! ⭐','Excellent ! 🙌','Parfait ! ✨','Très bien ! 👏','Génial ! 🚀'];
-const MSG={accent:'Majdnem! Figyelj az ékezetekre. 🧐',artmiss:'Majdnem! Ne felejtsd el a névelőt (le / la / l\' …).',artwrong:'Majdnem! Rossz a névelő – jegyezd meg a szó nemét.',typo:'Majdnem! Egy betű eltérés.',hinted:'Helyes, de súgással – legközelebb menni fog egyedül is! 💪',bad:'Nem egészen – nézd meg a helyes választ!'};
+const MSG={accent:'Majdnem! Figyelj az ékezetekre. 🧐',artmiss:'Majdnem! Ne felejtsd el a névelőt (le / la / l\' …).',artwrong:'Majdnem! Rossz a névelő – jegyezd meg a szó nemét.',typo:'Majdnem! Egy betű eltérés.',hyphen:'Majdnem! A betűk jók, de figyelj a kötőjelekre.',hinted:'Helyes, de súgással – legközelebb menni fog egyedül is! 💪',bad:'Nem egészen – nézd meg a helyes választ!'};
 function fbHTML(r,user,w){const t=r.res==='ok'?pick(OKMSG):MSG[r.reason]||MSG.bad;let diff='';
   if(r.res!=='ok'&&r.reason!=='hinted'){const d=diffHTML(ansNorm(user),r.best);diff=`<div class="mt" style="text-align:left"><div class="small muted">A te válaszod:</div><div class="diff">${d.a||'<span class="muted">(üres)</span>'}</div><div class="small muted">Helyesen:</div><div class="diff">${d.b}</div></div>`}
   return`<div class="fb ${r.res}"><h3>${t}</h3><div class="row" style="justify-content:center"><b style="font-size:22px">${esc(w.fr)}</b><button class="speak sm" data-act="say">🔊</button></div><div class="muted">${esc(w.hu)}${w.note?' · '+esc(w.note):''}</div>${diff}<button class="btn block mt" data-act="next" id="nextBtn">Tovább ⏎</button></div>`}
@@ -975,11 +999,69 @@ function rWrite(){const it=cur();it.hints=it.hints||0;const w=it.w;
   <input id="ans" class="t answer mt" ${INP} placeholder="Írd ide…">${accentBar()}
   <div class="row" id="btns" style="justify-content:center"><button class="btn light" data-act="say">🔊 Meghallgatom</button><button class="btn light" data-act="hintw">💡 Súgás</button><button class="btn light" data-act="dontknow">🤷 Nem tudom</button><button class="btn" data-act="check">Ellenőrzés</button></div><div id="fb"></div></div>`;focusAns()}
 ACT.hintw=()=>{const it=cur();if(SES.answered)return;const t=ansNorm(speakText(it.w.fr));it.hints=Math.min(t.length,it.hints+1);$('#hint').textContent=t.slice(0,it.hints)+t.slice(it.hints).replace(/[^ '-]/g,'•');focusAns()};
-function finishCheck(val,r){const it=cur();let res=r.res;if(SES.mode==='iras'&&it.hints>0&&res==='ok'){res='near';r={...r,res:'near',reason:'hinted'}}
+function finishCheck(val,r){const it=cur();const wr=SES.mode==='iras'||it.ex==='write';let res=r.res;if(wr&&it.hints>0&&res==='ok'){res='near';r={...r,res:'near',reason:'hinted'}}
   answer(res);const inp=$('#ans');inp.readOnly=true;inp.classList.add(res);$('#btns').classList.add('hide');$('#fb').innerHTML=fbHTML(r,val,it.w);
-  if(SES.mode==='iras'||res!=='ok')say(speakText(it.w.fr));setTimeout(()=>{const b=$('#nextBtn');b&&b.focus()},30)}
-ACT.check=()=>{if(SES.answered){next();return}const val=$('#ans').value;if(!val.trim()){toast('Írj be valamit, vagy nyomd meg a „Nem tudom” gombot.');focusAns();return}finishCheck(val,checkWord(val,cur().w.fr))};
-ACT.dontknow=()=>{if(SES.answered)return;finishCheck('',{res:'bad',reason:'bad',best:variants(cur().w.fr)[0]||''})};
+  if(wr||res!=='ok')say(speakText(it.w.fr));setTimeout(()=>{const b=$('#nextBtn');b&&b.focus()},30)}
+ACT.check=()=>{if(SES.answered){next();return}const val=$('#ans').value;if(!val.trim()){toast('Írj be valamit, vagy nyomd meg a „Nem tudom” gombot.');focusAns();return}const it=cur();finishCheck(val,it.ex==='hear'?checkDigits(val,it.w.hu):it.ex==='write'?checkNumber(val,it.w.fr):checkWord(val,it.w.fr))};
+ACT.dontknow=()=>{if(SES.answered)return;finishCheck('',{res:'bad',reason:'bad',best:cur().ex==='hear'?cur().w.hu:variants(cur().w.fr)[0]||''})};
+
+/* ---------- számok ----------
+   Az adatok a /numbers.js fájlban, az előre elkészített hangok a /audio/numbers/ alatt (lásd numClip).
+   A kijelölt csoportok szabják meg a táblázatot és a gyakorlatot is. Haladás: n|<kulcs>|<gyakorlat>. */
+const NUM_EX=[['hear','🎧 Hallom → számjeggyel írom'],['write','✍️ Látom → franciául írom'],['pick','🎯 Hallom → választok']];
+const NUM_TIPS={a:'16-ig minden szám külön szó, utána összetett: <b>dix-sept</b> (10+7), <b>dix-huit</b>, <b>dix-neuf</b>.',
+ b:'21, 31, 41, 51, 61: <b>et un</b>, kötőjel nélkül (<i>vingt et un</i>). A többi kötőjeles: <i>vingt-deux</i>.',
+ c:'70 = 60+10 (<b>soixante-dix</b>), 71 = 60+11 (<b>soixante et onze</b>), 80 = 4×20 (<b>quatre-vingts</b>), 90 = 4×20+10 (<b>quatre-vingt-dix</b>). A quatre-vingts csak magában kap <b>s</b>-t, és 81-nél, 91-nél nincs „et”. Belgiumban és Svájcban: septante (70), nonante (90).',
+ d:'<b>deux cents</b>, de <b>deux cent un</b>: az s eltűnik, ha még jön utána szám. A <b>mille</b> soha nem kap s-t.',
+ e:'Az évszámot ugyanúgy olvassuk, mint bármely más számot: 1789 = <i>mille sept cent quatre-vingt-neuf</i>.',
+ f:'<b>premier</b> (hímnem), <b>première</b> (nőnem), utána szám + <b>-ième</b>. A szóvégi e kiesik (<i>quatrième</i>), és figyelj: <i>cin<b>qu</b>ième, neu<b>v</b>ième</i>.'};
+const numWord=x=>({id:'n:'+x.key,fr:x.fr,hu:x.digits,note:x.key==='1er'?'hímnem':x.key==='1re'?'nőnem':''});
+const numSel=()=>NUMS.filter(x=>S.settings.numGroups.includes(x.group));
+function numDue(){const now=Date.now();return Object.entries(S.prog).filter(([k,p])=>k.startsWith('n|')&&p.due<=now).length}
+let NUMPLAY='';
+function rNums(){const st=S.settings,sel=numSel();NUMPLAY='';
+  if(!NUMS.length){app.innerHTML=`${back}<h1 class="mt">🔢 Számok</h1><p class="muted">A számok most nem tölthetők be. Frissítsd az oldalt, ha van kapcsolat.</p>`;return}
+  app.innerHTML=`${back}<h1 class="mt">🔢 Számok</h1><p class="muted">Koppints egy számra, és meghallgathatod. Ha már ismerősek, gyakorold őket!</p>
+  <div class="card"><label class="f" style="margin-top:0">Melyik számok?</label><div class="chips">${NUM_GROUPS.map(([g,n])=>`<span class="chip ${st.numGroups.includes(g)?'on':''}" data-act="tog" data-key="numGroups" data-val="${g}">${n}</span>`).join('')}</div>
+  <label class="f">Gyakorlat</label>${chipGroup('numEx',NUM_EX,st.numEx)}
+  <label class="f">Hány szám?</label>${chipGroup('size',[8,12,20,30],st.size)}
+  <label class="f">Melyikek közülük?</label>${chipGroup('src',SRC.map(([k,l])=>[k,k==='hard'?'Nehéz számok':l]),st.src)}
+  <button class="btn block mt" data-act="numstart" ${sel.length?'':'disabled'}>Indulás ▶</button></div>
+  ${st.numEx!=='write'&&st.engine!=='server'?speechWarn('diktalas'):''}
+  ${NUM_GROUPS.filter(([g])=>st.numGroups.includes(g)).map(([g,n])=>`<div class="card" data-numg="${g}"><div class="row" style="flex-wrap:nowrap"><h2 style="flex:1;margin:0">${n}</h2><button class="btn sm light" data-act="numall" data-g="${g}" aria-label="${n}: mind felolvasása">▶ Mind</button></div>
+  <p class="small muted">💡 ${NUM_TIPS[g]}</p><div class="numgrid">${NUMS.filter(x=>x.group===g).map(x=>`<button class="numt" data-act="numsay" data-t="${esc(x.fr)}"><b>${x.digits}</b><span lang="fr">${esc(x.fr)}</span></button>`).join('')}</div></div>`).join('')}`}
+const numUnplay=()=>{NUMPLAY='';$$('.numt.playing').forEach(x=>x.classList.remove('playing'));$$('[data-act="numall"]').forEach(b=>b.textContent='▶ Mind')};
+ACT.numsay=a=>{numUnplay();a.classList.add('playing');say(a.dataset.t).then(()=>a.classList.remove('playing'))};
+ACT.numall=a=>{const g=a.dataset.g,stop=NUMPLAY===g;numUnplay();if(stop){speechStop();return}
+  const tiles=[...a.closest('[data-numg]').querySelectorAll('.numt')];
+  // előbb indul a felolvasás (az leállítja az előzőt), aztán jelöljük a gombot
+  sayAll(tiles.map(x=>x.dataset.t),i=>{if(i<0)numUnplay();else tiles.forEach((x,j)=>x.classList.toggle('playing',i===j))});NUMPLAY=g;a.textContent='■ Állj'};
+ACT.numstart=()=>{const ex=S.settings.numEx,sel=pickItems(numSel().map(x=>({w:numWord(x),k:'n|'+x.key+'|'+ex,ex})),S.settings.size,S.settings.src);
+  if(!sel.length){toast('Még nincsenek nehéz számok – előbb gyakorolj egy kicsit!');return}startSession('szamok',sel)};
+/*NUMCHECK*/
+// Számjegyes válasz: a szóköz, pont, vessző nem számít; sorszámnál a végződés elhagyható (3 = 3e = 3ème).
+function checkDigits(val,digits){const m=/^(\d+)(er|[eèé]?re|(?:i?[eèé]m)?e)?$/.exec(String(val).toLowerCase().replace(/[\s.,'’]/g,'')),d=/^(\d+)(\D*)$/.exec(digits.replace(/\s/g,''));
+  return m&&+m[1]===+d[1]&&(!m[2]||d[2])?{res:'ok',best:digits}:{res:'bad',reason:'bad',best:digits}}
+// Betűs válasz: a hagyományos (vingt et un) és az 1990-es, végig kötőjeles írásmód (vingt-et-un) is jó.
+// Egy másik szám neve akkor sem „majdnem jó”, ha csak egy betű az eltérés (soixante-six / soixante-dix).
+const numPlain=s=>ansNorm(s).replace(/[-\s]+/g,' ').trim();
+let NUMNAMES=null;
+function checkNumber(val,fr){const u=ansNorm(val),good=ansNorm(fr);
+  if(numPlain(val)===numPlain(fr))return u===good||u===good.replace(/ /g,'-')?{res:'ok',best:u}:{res:'near',reason:'hyphen',best:good};
+  if(!NUMNAMES){NUMNAMES=new Set(NUMS.map(x=>numPlain(x.fr)));for(let i=0;i<=2100;i++)NUMNAMES.add(numPlain(numFr(i)))}
+  return NUMNAMES.has(numPlain(val))?{res:'bad',reason:'bad',best:good}:checkWord(val,fr)}
+// A feleletválasztás rossz válaszai: a hallás után könnyen összetéveszthető számok (72 → 62, 12, 76…).
+function numOpts(key){const me=NUMS.find(x=>x.key===key),ord=x=>x.group==='f',n=parseInt(key,10),len=String(n).length;
+  const score=c=>{const m=parseInt(c.key,10),d=Math.abs(m-n);return([10,20,60,100].includes(d)?3:0)+(n>=60&&n<100&&m===n%20?3:0)+(m%10===n%10?2:0)+(String(m)===[...String(n)].reverse().join('')?2:0)+(d<=1?1:0)+(String(m).length===len?1:0)+(c.group===me.group?1:0)};
+  return shuffle(NUMS.filter(x=>x!==me&&ord(x)===ord(me))).map(x=>[score(x),x]).sort((a,b)=>b[0]-a[0]).slice(0,5).map(x=>x[1])}
+/*END NUMCHECK*/
+function rNum(){const it=cur(),w=it.w,ex=it.ex;if(ex==='write')return rWrite();
+  if(ex==='pick'&&!it.opts)it.opts=shuffle([w,...shuffle(numOpts(w.id.slice(2))).slice(0,3).map(numWord)]);
+  app.innerHTML=`${qHead()}<div class="card center"><p class="muted small">${ex==='pick'?'Melyik számot hallod?':'Hallgasd meg, és írd le számjegyekkel!'}</p>
+  <div class="row" style="justify-content:center;gap:16px;margin-bottom:14px"><button class="speak" data-act="say" aria-label="Lejátszás">🔊</button><button class="btn light" data-act="slow">🐢 Lassan</button></div>
+  ${ex==='pick'?`<div class="opts nums">${it.opts.map((o,i)=>`<button class="opt" data-act="opt" data-i="${i}">${o.hu}</button>`).join('')}</div>`
+  :`<input id="ans" class="t answer mt" ${INP} inputmode="numeric" placeholder="pl. 72"><div class="row" id="btns" style="justify-content:center"><button class="btn light" data-act="dontknow">🤷 Nem tudom</button><button class="btn" data-act="check">Ellenőrzés</button></div>`}<div id="fb"></div></div>`;
+  if(ex==='hear')focusAns();if(S.settings.autoplay)setTimeout(()=>{if(SES&&cur()===it&&!SES.answered)say(speakText(w.fr))},250)}
 
 /* ragozás */
 function listVerbs(){const m=new Map();for(const w of activeWords()){if(!w.verb)continue;const c=conjugate(w.fr);if(c&&!m.has(c.display))m.set(c.display,{fr:c.display,src:w.fr,hu:w.hu})}return[...m.values()]}
@@ -1116,7 +1198,7 @@ function rFinish(){const s=SES;const keys=Object.keys(s.first),good=keys.filter(
   app.innerHTML=`<div class="card center"><div style="font-size:54px">${em}</div><div class="score">${pct}%</div><p class="muted">${good} / ${keys.length} elsőre helyes</p><p><b>${msg}</b></p>
   <div class="row" style="justify-content:center">${mist.length?`<button class="btn red" data-act="retry">🔁 Hibák gyakorlása (${mist.length})</button>`:''}<button class="btn ghost" data-act="quit">Új kör</button><a class="btn light" href="#">Főoldal</a></div></div>
   ${mist.length?`<div class="card"><h3>Ezeket érdemes még gyakorolni</h3><table class="words">${mist.map(row).join('')}</table></div>`:''}`}
-ACT.retry=()=>{const m=[...SES.mistakes.values()].map(({k,w,v,tense})=>({k,w,v,tense,again:true}));startSession(SES.mode,shuffle(m))};
+ACT.retry=()=>{const m=[...SES.mistakes.values()].map(({k,w,v,tense,ex})=>({k,w,v,tense,ex,again:true}));startSession(SES.mode,shuffle(m))};
 
 /* billentyűzet */
 document.addEventListener('keydown',e=>{const tag=(e.target.tagName||'').toLowerCase();
@@ -1124,8 +1206,8 @@ document.addEventListener('keydown',e=>{const tag=(e.target.tagName||'').toLower
   if(e.key==='Enter'&&e.target.dataset&&e.target.dataset.vladd){e.preventDefault();ACT.vladd({dataset:{l:e.target.dataset.vladd}});return}
   if(!SES||SES.pos>=SES.queue.length)return;const m=SES.mode;
   if(m==='kartyak'){if(e.key===' '&&tag!=='button'){e.preventDefault();ACT.flip()}else if($('#flip')&&$('#flip').classList.contains('on')){if(e.key==='1'||e.key==='ArrowLeft')ACT.cardno();else if(e.key==='2'||e.key==='ArrowRight')ACT.cardyes()}}
-  else if(m==='kviz'){const n=+e.key;if(n>=1&&n<=4&&!SES.answered){const b=$(`.opt[data-i="${n-1}"]`);b&&ACT.opt(b)}else if(e.key==='Enter'&&SES.answered&&tag!=='button'){next()}}
-  else if((m==='diktalas'||m==='iras')&&e.key==='Enter'&&tag==='input'){e.preventDefault();ACT.check()}
+  else if(m==='kviz'||(m==='szamok'&&cur().ex==='pick')){const n=+e.key;if(n>=1&&n<=4&&!SES.answered){const b=$(`.opt[data-i="${n-1}"]`);b&&ACT.opt(b)}else if(e.key==='Enter'&&SES.answered&&tag!=='button'){next()}}
+  else if((m==='diktalas'||m==='iras'||m==='szamok')&&e.key==='Enter'&&tag==='input'){e.preventDefault();ACT.check()}
   else if(m==='ragozas'&&e.key==='Enter'&&tag==='input'){e.preventDefault();if(SES.answered){next();return}const ins=$$('input.ci'),i=ins.indexOf(e.target);if(i>=0&&i<ins.length-1)ins[i+1].focus();else ACT.checkc()}
 });
 
@@ -1330,7 +1412,7 @@ loadBaseCached();
 if('speechSynthesis' in window){loadVoices();try{speechSynthesis.onvoiceschanged=()=>{loadVoices();hdrVoice();if(!SES&&location.hash==='#beallitasok')rSettings()}}catch(e){}}
 route();
 if('serviceWorker'in navigator)addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));
-setTimeout(()=>{initCloud();fetchBase();(TTSP||loadTTS()).then(()=>{hdrVoice();if(SRV.available&&!SES&&location.hash==='#beallitasok')rSettings()})},0);
+setTimeout(()=>{initCloud();fetchBase();(TTSP||loadTTS()).then(()=>{hdrVoice();if(location.hash==='#szamok')numPreload();if(SRV.available&&!SES&&location.hash==='#beallitasok')rSettings()})},0);
 </script>
 </body>
 </html>

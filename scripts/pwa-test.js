@@ -93,6 +93,7 @@ const nav = p => new FakeRequest(p, { mode: 'navigate' });
 
   await sw.dispatch('install');
   assert.ok(sw.stores.get('mf-static-9.9.9').has(`${ORIGIN}/twisters.js?v=9.9.9`), 'versioned script precached');
+  for (const f of ['numbers.js', 'audio/numbers/manifest.js']) assert.ok(sw.stores.get('mf-static-9.9.9').has(`${ORIGIN}/${f}?v=9.9.9`), `${f} precached`);
   assert.ok(sw.stores.get('mf-static-9.9.9').has(`${ORIGIN}/icon-192.png`));
   sw.stores.set('mf-static-1.0.0', new Map()); sw.stores.set('other-app', new Map());
   await sw.dispatch('activate');

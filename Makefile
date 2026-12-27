@@ -8,7 +8,7 @@
 # Note: user names are passed as NAME=..., not USER=... (USER is your shell's login name).
 
 .DEFAULT_GOAL := help
-.PHONY: help run dev build up down logs shell test \
+.PHONY: help run dev build up down logs shell test numbers-audio \
         invite invites revoke-invite users create-user passwd logout delete-user import-legacy tts
 
 SERVICE ?= app
@@ -51,13 +51,17 @@ logs: ## Follow docker compose logs
 shell: ## Open a shell in the compose container
 	docker compose exec $(SERVICE) sh
 
-test: ## Run the conjugation engine test, the spaced-repetition test, the PWA test, the TTS cache test, the release-PR test and the smoke test (throwaway data dirs)
+test: ## Run the conjugation engine test, the spaced-repetition test, the PWA test, the TTS cache test, the release-PR test, the numbers test and the smoke test (throwaway data dirs)
 	node scripts/conj-test.js
 	node scripts/srs-test.js
 	node scripts/pwa-test.js
 	sh scripts/smoke-test.sh
 	node scripts/tts-cache-test.js
 	node scripts/release-pr-test.js
+	node scripts/numbers-test.js
+
+numbers-audio: ## Make the missing audio clips of the numbers module (needs the TTS service)  [TTS_URL=...] [TTS_TOKEN=...]
+	node scripts/gen-numbers-audio.js
 
 # ---------- admin ----------
 invite: ## Create an invite  [NOTE="for Anna"] [DAYS=14, 0 = never expires]

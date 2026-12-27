@@ -15,7 +15,7 @@ const VERSION = require('./package.json').version; // bumped by the release PR t
 const COOKIE = 'mf_session';
 const MAX_BODY = 10 * 1024 * 1024;
 
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.mp3': 'audio/mpeg', '.webmanifest': 'application/manifest+json' };
 
 function send(res, code, body, headers = {}) {
   res.writeHead(code, { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', ...headers });
@@ -286,7 +286,10 @@ async function serviceWorker(res) {
 async function serveStatic(res, pathname) {
   const file = path.normalize(path.join(PUBLIC_DIR, decodeURIComponent(pathname)));
   if (!file.startsWith(PUBLIC_DIR + path.sep) || file.endsWith('.html')) return send(res, 404, 'Not found');
-  try { send(res, 200, await fsp.readFile(file), { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'public, max-age=3600' }); }
+  const ext = path.extname(file);
+  // Pregenerated clips are requested with the hash of their contents (?v=), so they never go stale.
+  const cache = ext === '.mp3' ? 'public, max-age=31536000, immutable' : 'public, max-age=3600';
+  try { send(res, 200, await fsp.readFile(file), { 'Content-Type': TYPES[ext] || 'application/octet-stream', 'Cache-Control': cache }); }
   catch { send(res, 404, 'Not found'); }
 }
 

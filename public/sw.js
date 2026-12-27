@@ -12,7 +12,7 @@ const VERSION = '__APP_VERSION__';
 const PAGES = 'mf-pages';                 // the last good "/" page; index.html deletes it on logout
 const STATIC = `mf-static-${VERSION}`;    // icons, manifest, scripts; replaced on every release
 const PRECACHE = [
-  `/twisters.js?v=${VERSION}`, '/manifest.webmanifest', '/favicon.svg', '/favicon.ico',
+  `/twisters.js?v=${VERSION}`, `/numbers.js?v=${VERSION}`, `/audio/numbers/manifest.js?v=${VERSION}`, '/manifest.webmanifest', '/favicon.svg', '/favicon.ico',
   '/icon-192.png', '/icon-512.png', '/icon-maskable-512.png', '/apple-touch-icon.png', '/i/airobotika-logo.svg',
 ];
 const NETWORK_TIMEOUT_MS = 4000;          // weak phone signal: fall back to the cached page after this
