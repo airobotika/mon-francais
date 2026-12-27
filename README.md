@@ -35,6 +35,7 @@ The file was built by hand from the class notes and dictionaries in `initial-dic
 - **Mai ismétlés** (📅 on the home page, `#mai`): today's conjugation reviews. Every verb + tense a user has drilled gets its own schedule (SM-2: next due date, interval, ease factor), saved with their progress in `S.prog['c|<verb>|<tense>']`. The drill grades itself: all forms right = good (interval grows: 1, 6, then × ease days), accents only = pass but the item gets harder (ease − 0.14, floor 1.3), any wrong form = back to 1 day. The list shows what is due by midnight, most overdue first, at most 20 reviews a day; the rest waits for tomorrow. Only a review of a due item moves the schedule and uses one of the 20 daily slots: extra practice of an item that is not yet due (for example in the normal Ragozás drill) does not stretch its interval, except that a wrong answer sends it back to 1 day. A newly drilled item starts its schedule without using a slot. A mistake repeated later in the same round does not move the schedule again. Items whose verb can no longer be conjugated are left out before the cap, so they never take a slot. Records from before this feature (box numbers) carry over on their next review. The code sits between the `/*SRS*/` markers; `scripts/srs-test.js` (part of `make test`) checks it against a fixed date.
 - **Voices**: by default the browser's own voices are used. Settings lets you filter by accent (France / Canada / Belgium / Switzerland) and by female or male voice. The gender is guessed from the voice name. Which voices exist depends on the device: Edge and iPhone have many, desktop Chrome often only one. The chosen accent and gender are saved, so another device picks something similar. A voice switcher (🗣️) sits in the header on every page. It lists every French voice the device and the server offer, grouped by accent.
 - **Felolvasó** (📢 on the home page): paste or type any French text (up to 5000 characters) and it is read aloud sentence by sentence with the chosen voice, the current sentence highlighted. 🐢 reads it slowly, tapping a sentence replays just that one. The text is kept for the browser session. Long text is split into sentences (≤ 250 characters) because server voices take at most 300 characters per request.
+- **Számok** (🔢 on the home page): 0–100, the hundreds, thousands, million and milliard, mixed numbers and years, and ordinals up to 20e. Tap a number to hear it, or practise the chosen groups in three ways: hear → type digits, see digits → write French (both the traditional and the 1990 all-hyphen spelling are accepted), hear → pick from four. Server voices play at once, see "Pregenerated number audio".
 - **Külső anyagok** (🌍 on the home page): curated external French-learning sites in two tabs, for children and for 14+ learners (authentic media, teen topics, B1/B2 practice), each with a Hungarian description and age/level label, plus a suggested routine. Links open in a new window. The list lives in `RESOURCES` in `public/index.html`.
 - **Memory hooks** (Settings → 🧠 Memóriakapcsok, off by default): built-in Hungarian hooks for each tense and for the common irregular verbs. Each user can rewrite any of them (✏️). Their own versions are saved with their progress.
 
@@ -60,6 +61,16 @@ Each clip is made **once** by the TTS service and stored on the data volume. Rep
 - Cost: none. The clips sit on the existing volume, and the TTS service is called less than before.
 - Safe to delete: `rm -rf /data/tts-cache` (or just part of it) loses nothing but time. Clips are made again on demand. Leave it out of backups (`tar --exclude=./tts-cache`); it is a cache, not data.
 - When the TTS service is down: cached clips still play. For a new clip the browser voice reads it instead, the button gets an amber ↻ mark ("tap again to retry"), and the page keeps working. The next tap tries the server voice again, and the mark goes away once it plays.
+
+### Pregenerated number audio
+
+The numbers are not made on demand: `public/audio/numbers/<voice>/<key>.mp3` holds every number of `public/numbers.js` in every French voice of the TTS service (Piper and OmniVoice), plus the sentence that is heard when a voice is picked. They ship with the app, so they play without calling the TTS service, even when it is down.
+
+- The clips are recorded at normal speed. The user's speed setting and 🐢 change the playback speed (not the pitch), so one clip serves every speed.
+- Any page that says one of these numbers in a server voice uses the clip. A voice missing from `manifest.js` works as before, through `/api/tts`.
+- Run `make numbers-audio` after changing `public/numbers.js` or when the TTS service gets a new French voice, then commit the files. It makes only the missing clips and needs `ffmpeg`, which brings every clip to the same volume. On niko set `TTS_URL` to the service's LAN address (no token needed); elsewhere set `TTS_TOKEN`.
+- A clip that sounds wrong: `node scripts/gen-numbers-audio.js --retake=<folder>/<key>:<1-8>` (e.g. `omni-fr-man/72:2`) records it again with other punctuation or at a slower pace. Listen, and try another number if needed. The choice is kept in `scripts/numbers-retakes.json`, so remaking the clip later gives the same take.
+- If a voice changes in the TTS service itself, delete its folder and run `make numbers-audio` again.
 
 ## Admin commands
 
@@ -145,7 +156,8 @@ Coolify may deploy twice per merge (the merge commit, then the release commit); 
 ```
 make run     # http://localhost:3000, data in ./data
 make dev     # same, restarts on changes
-make test    # conjugation engine test + spaced-repetition test + PWA test + TTS cache test + end-to-end smoke test (throwaway data dirs)
+make numbers-audio  # missing clips of the numbers module (needs the TTS service)
+make test    # numbers test + conjugation engine test + spaced-repetition test + PWA test + TTS cache test + end-to-end smoke test (throwaway data dirs)
 make up / make down / make logs   # docker compose
 ```
 

@@ -79,6 +79,8 @@ check "$(code -b "$DATA_DIR/cb" -X POST -H "$J" -d '{}' "$B/api/logout")" 200 "l
 check "$(code -b "$DATA_DIR/cb" "$B/api/me")" 401 "session gone after logout"
 node cli.js users | grep -q '^anna' || fail "cli users"; echo "ok  cli lists users"
 check "$(code --path-as-is "$B/../store.js")" 404 "no path traversal"
+check "$(curl -s -o /dev/null -w '%{http_code} %{content_type}' "$B/audio/numbers/omni-fr-woman/72.mp3")" "200 audio/mpeg" "pregenerated number audio is served"
+curl -sI "$B/audio/numbers/omni-fr-woman/72.mp3" | grep -qi '^cache-control:.*immutable' || fail "number audio is cached for long"; echo "ok  number audio is cached for long"
 V=$(node -p 'require("./package.json").version')
 curl -s "$B/login" | grep -q "v$V" || fail "login page shows version"; echo "ok  login page shows v$V"
 curl -s -b "$DATA_DIR/cc" "$B/" | grep -q "v$V" || fail "app shows version"; echo "ok  app page shows v$V"
