@@ -112,6 +112,32 @@ const cmds = {
     console.log(`Imported legacy data into ${u.username}.`);
   },
 
+  // Return visits (MONFR-23). Same metrics from the live counter or from the dated save backups.
+  //   visits [--source counter|backups] [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--exclude a,b] [--json]
+  async visits(...argv) {
+    const visits = require('./visits');
+    const opt = { source: 'counter', since: undefined, until: undefined, exclude: '', json: false };
+    for (let i = 0; i < argv.length; i++) {
+      const k = argv[i].replace(/^--/, '');
+      if (k === 'json') opt.json = true;
+      else if (k in opt) opt[k] = need(argv[++i], `--${k} needs a value`);
+      else need(false, 'usage: visits [--source counter|backups] [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--exclude a,b] [--json]');
+    }
+    need(['counter', 'backups'].includes(opt.source), '--source must be counter or backups');
+    for (const k of ['since', 'until']) if (opt[k]) need(/^\d{4}-\d{2}-\d{2}$/.test(opt[k]), `--${k} must be YYYY-MM-DD`);
+    const exclude = opt.exclude.split(',').map(s => s.trim()).filter(Boolean);
+    const m = visits.metrics(await visits.collect(opt.source, { exclude }), { since: opt.since, until: opt.until });
+    if (opt.json) return console.log(JSON.stringify({ source: opt.source, exclude, ...m }, null, 1));
+    console.log(`Source: ${opt.source}   window: ${opt.since || 'start'} .. ${opt.until || 'today'} (UTC days)${exclude.length ? `   excluded: ${exclude.join(', ')}` : ''}`);
+    table(m.rows.map(r => ({ username: r.username, 'visit days': r.days, 'return visits': r.returnVisits, first: r.first, last: r.last, '7d eligible': r.e7, '7d returned': r.r7 })),
+      ['username', 'visit days', 'return visits', 'first', 'last', '7d eligible', '7d returned']);
+    console.log(`\nUsers: ${m.users}   returning (2+ days): ${m.returningUsers}   return-user rate: ${m.returnUserRate ?? '-'}%`);
+    console.log(`Visit days: ${m.visitDays}   return visits: ${m.returnVisits}`);
+    console.log(m.return7d
+      ? `7-day return rate: ${m.return7d.returnedWithin7}/${m.return7d.eligibleDays} visit days followed by another within 7 days = ${m.return7d.rate ?? '-'}%`
+      : '7-day return rate: give --until to compute it (needs a full week after each counted day)');
+  },
+
   async help() {
     console.log(`Commands:
   invite [note] [days=14]        create a single-use invite (days=0: never expires)
@@ -123,7 +149,9 @@ const cmds = {
   logout <user>                  log a user out everywhere
   tts <user> [on|off|token <t>|clear]  server TTS: on/off = shared TTS_TOKEN, token = their own
   delete-user <user> [--purge]   delete account (--purge also deletes their data)
-  import-legacy <user> [--force] move single-user data (data/state.json) to a user`);
+  import-legacy <user> [--force] move single-user data (data/state.json) to a user
+  visits [--source counter|backups] [--since D] [--until D] [--exclude a,b] [--json]
+                                 return-visit report (MONFR-23); D = YYYY-MM-DD, UTC`);
   },
 };
 
