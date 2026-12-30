@@ -5,8 +5,9 @@
 // (loadBaseCached -> parseCSV -> mapRows -> makeWord), seeds due review keys built from those verbs, and checks
 // the real lookup (srsResolver) and the rendered rows (rToday):
 //   - every key the drill can create for a dictionary verb resolves to a row with verb, meaning and tense
-//   - keys for removed verbs, unknown tenses or damaged keys are left out and take no daily slot
-//   - no rendered row has a blank cell
+//   - keys for removed verbs (in no list any more, even if they still conjugate), unknown tenses or damaged keys
+//     are left out and take no daily slot
+//   - no rendered row has a blank cell; an own-list verb saved without a meaning shows "—"
 // No dependencies; time zone pinned so the day boundary is the same everywhere.
 'use strict';
 process.env.TZ = 'UTC';
@@ -73,13 +74,13 @@ assert.ok(html.includes("const KEY='monfrancais.v1:'+USER;"), 'state key changed
 const NOW = Date.now();
 const DAY = 864e5, H = 3600e3;
 // Each scenario gets its own context: the page script declares top-level const/let and can only run once per context.
-function page(prog, srsStats) {
+function page(prog, srsStats, verbLists = []) {
   const c = { ...ctx };
   c.window = c;
   vm.createContext(c);
   store.clear();
   localStorage.setItem(BKEY, csv);
-  localStorage.setItem(KEY, JSON.stringify({ v: 1, prog, stats: { days: {}, ...(srsStats ? { srs: srsStats } : {}) }, updatedAt: 1 }));
+  localStorage.setItem(KEY, JSON.stringify({ v: 1, prog, verbLists, stats: { days: {}, ...(srsStats ? { srs: srsStats } : {}) }, updatedAt: 1 }));
   for (const f of ['twisters.js', 'numbers.js', path.join('audio', 'numbers', 'manifest.js')]) {
     const p = path.join(root, 'public', f);
     if (fs.existsSync(p)) vm.runInContext(fs.readFileSync(p, 'utf8'), c, { filename: f });
@@ -161,7 +162,9 @@ const broken = [
   'c|maison|pres', 'c|bonjour|pc', 'c|xqzw|imp',               // verb text that cannot be conjugated
   'c|parler|zz', 'c|être|', 'c|aller|PRES', 'c|finir|subj_old', // unknown tense
   'c|', 'c||pres', 'c|pres',                                     // damaged keys
-];
+  'c|gommer|pres', 'c|gommer|pc',                                // a real verb in no list any more (deleted from the
+];                                                               // dictionary or an own verb list): it still conjugates
+const REMOVED = 'gommer';
 {
   const P = page({});
   for (const k of broken.slice(0, 3)) {
@@ -172,6 +175,10 @@ const broken = [
     const t = k.slice(k.lastIndexOf('|') + 1);
     assert.strictEqual(P.run(`!!TN[${JSON.stringify(t)}]`), false, `tense ${t} unexpectedly exists`);
   }
+  // The removed verb must still conjugate (so only list membership can leave it out) and be in no list.
+  assert.strictEqual(P.run(`!!conjugate(${JSON.stringify(REMOVED)})`), true, `${REMOVED} no longer conjugates`);
+  assert.strictEqual(P.run(`[...listVerbs(),...BUILTIN].some(v=>v.fr===${JSON.stringify(REMOVED)})`), false,
+    `${REMOVED} is in the dictionary now; pick another removed verb`);
 }
 const stale = {};
 for (let i = 0; i < 30; i++) stale[broken[i % broken.length] + (i < broken.length ? '' : `#${i}`)] = { ef: 1.3, iv: 1, n: 0, due: NOW - 30 * DAY - i * H };
@@ -232,6 +239,15 @@ const real5 = [realKeys[0], realKeys[1], realKeys[realKeys.length - 1], realKeys
   assert.match(out, /Mára nincs esedékes ragozás/);
   assert.strictEqual(P.run('conjDue()'), 0);
   ok('only broken keys due: "nothing due today", menu badge 0');
+}
+
+/* ---------- own verb list: a verb saved without a meaning still shows, with "—" ---------- */
+{
+  const lists = [{ id: 'v1', name: 'Igelista 1', verbs: [{ fr: REMOVED, hu: '' }] }];
+  const P = page({ [`c|${REMOVED}|pres`]: { ef: 2.5, iv: 1, n: 1, due: NOW - DAY } }, null, lists);
+  const r = rows(P.render());
+  assert.deepStrictEqual(r.map(x => x.slice(0, 3)), [[REMOVED, '—', 'Présent']]);
+  ok('a verb in an own list with no meaning is still reviewed; its meaning cell shows "—", not blank');
 }
 
 console.log(`\n${n} Mai ismétlés checks passed`);
