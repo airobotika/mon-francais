@@ -798,11 +798,11 @@ function srsResolver(){const m=new Map(),memo=new Map();
   for(const v of [...conjVerbs(),...listVerbs(),...S.verbLists.flatMap(vlVerbs),...BUILTIN.map(v=>({fr:v.fr,src:v.fr,hu:v.hu}))])if(!m.has(v.fr))m.set(v.fr,v);
   return k=>{if(memo.has(k))return memo.get(k);let it=null;
     const i=k.lastIndexOf('|'),fr=k.slice(2,i),tense=k.slice(i+1);
-    if(i>1&&TN[tense]){const v=m.get(fr)||{fr,src:fr,hu:verbHu(fr)};const c=conjugate(v.src);if(c&&hasForms(c,tense))it={k,v,tense}}
+    if(i>1&&TN[tense]){const v=m.get(fr);const c=v&&conjugate(v.src);if(c&&hasForms(c,tense))it={k,v,tense}}
     memo.set(k,it);return it}}
 function rToday(){const now=Date.now(),t=today(),done=srsDone(S.stats.srs,t),{all,keys,items}=srsToday(),left=Math.max(0,SRS_CAP-done);
   const when=p=>{const d=Math.floor((srsDayEnd(now)-srsDayEnd(p.due))/DAY);return d>0?`${d} napja esedékes`:'ma esedékes'};
-  const rows=items.map(it=>`<tr><td><b>${esc(it.v.fr)}</b><div class="small muted">${esc(it.v.hu)}</div></td><td>${esc(TN[it.tense][1])}</td><td class="small muted" style="text-align:right">${when(S.prog[it.k])}</td></tr>`).join('');
+  const rows=items.map(it=>`<tr><td><b>${esc(it.v.fr)}</b><div class="small muted">${esc(it.v.hu||'—')}</div></td><td>${esc(TN[it.tense][1])}</td><td class="small muted" style="text-align:right">${when(S.prog[it.k])}</td></tr>`).join('');
   app.innerHTML=`${back}<h1 class="mt">📅 Mai ismétlés</h1><p class="muted">Azok a ragozások, amelyeket ma érdemes átismételni, hogy ne felejtsd el őket. Minél többször tudod, annál ritkábban jönnek elő újra.</p>
   <div class="stats"><div class="stat"><b>${items.length}</b><span>vár ma</span></div><div class="stat"><b>${done} / ${SRS_CAP}</b><span>napi keretből kész</span></div></div>
   <div class="card">${items.length?`<table class="words">${rows}</table><button class="btn block mt" data-act="starttoday">Ismétlés indítása ▶</button>`

@@ -51,9 +51,10 @@ logs: ## Follow docker compose logs
 shell: ## Open a shell in the compose container
 	docker compose exec $(SERVICE) sh
 
-test: ## Run the conjugation engine test, the spaced-repetition test, the PWA test, the TTS cache test, the release-PR test, the numbers test and the smoke test (throwaway data dirs)
+test: ## Run the conjugation engine test, the spaced-repetition test, the "Mai ismétlés" test against the real dictionary, the PWA test, the TTS cache test, the release-PR test, the numbers test and the smoke test (throwaway data dirs)
 	node scripts/conj-test.js
 	node scripts/srs-test.js
+	node scripts/mai-test.js
 	node scripts/pwa-test.js
 	sh scripts/smoke-test.sh
 	node scripts/tts-cache-test.js
