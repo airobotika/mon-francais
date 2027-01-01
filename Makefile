@@ -93,7 +93,7 @@ tts: ## Server TTS for a user  NAME=... ON=1|0 (shared TTS_TOKEN) or TOKEN=... (
 	@$(if $(NAME),,echo 'usage: make tts NAME=<user> ON=1   (ON=0 turns it off, TOKEN=<token> sets their own, CLEAR=1 removes it)' >&2; exit 1)
 	@$(CLI) tts "$(NAME)" $(if $(TOKEN),token "$(TOKEN)",$(if $(CLEAR),clear,$(if $(filter 0,$(ON)),off,$(if $(ON),on,show))))
 
-stories: ## Stories written by the LLM for a user  NAME=... ON=1|0 (needs ANTHROPIC_API_KEY on the server)
+stories: ## Stories written by the LLM for a user  NAME=... ON=1|0 (needs OLLAMA_API_KEY on the server)
 	@$(if $(NAME),,echo 'usage: make stories NAME=<user> ON=1   (ON=0 turns it off)' >&2; exit 1)
 	@$(CLI) stories "$(NAME)" $(if $(filter 0,$(ON)),off,$(if $(ON),on,show))
 

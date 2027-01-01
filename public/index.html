@@ -1206,7 +1206,7 @@ ACT.mnsave=a=>{const el=a.closest('.mnemo'),k=el.dataset.mk,v=el.querySelector('
 ACT.mnreset=a=>{const el=a.closest('.mnemo');MNEDIT=null;delete S.mnemo[el.dataset.mk];save();redrawMnemo(el)};
 
 /* ---------- történetek ----------
-   A szerver (stories.js) a Claude API-val ír rövid francia történetet az aktív szólisták szavaiból és néhány új szóból.
+   A szerver (stories.js) egy Ollama-modellel ír rövid francia történetet az aktív szólisták szavaiból és néhány új szóból.
    Lépések: olvasás (az új szavak aláhúzva, jelentés nélkül) → az új szavak jelentése a szövegkörnyezetből, 4 lehetőségből
    → 5 kérdés a történetről → eredmény, magyar fordítás, az új szavak felvétele a „Történetek szavai” listába.
    A történetek a szerveren vannak, nem a mentésben; a mentésbe csak az eredmény kerül: S.stories[id]={g:[jó,összes],q:[jó,összes],at}.
@@ -1218,7 +1218,7 @@ const ST_LENS=[['short','Rövid · 4 új szó'],['medium','Közepes · 6 új sz�
 const ST_LEN_NAME={short:'rövid',medium:'közepes',long:'hosszú'};
 const ST_LIST='Történetek szavai';
 const ST_ERR={daily_limit:'Mára elfogyott a történet-kereted. Holnap újra kérhetsz!',story_pending:'Egy történet már készül. Várd meg, amíg elkészül!',stories_unavailable:'A történetíró nincs beállítva a szerveren. Szólj az oldal üzemeltetőjének!',stories_not_enabled:'A történetek a te fiókodban nincsenek bekapcsolva.',bad_request:'Ehhez előbb kapcsolj be legalább egy szólistát.',not_found:'Ez a történet már nincs meg.',
- refused:'Ezt a történetet a biztonsági szűrő leállította. Próbáld más témával!',invalid:'Most nem sikerült jó történetet írni. Próbáld újra!',busy:'A történetíró most túlterhelt. Próbáld meg pár perc múlva!',setup:'A történetíró nincs jól beállítva a szerveren. Szólj az oldal üzemeltetőjének!',unavailable:'A történetíró most nem érhető el. Próbáld meg később!',interrupted:'A történet írása megszakadt, mert újraindult a szerver. Kérj egy újat!'};
+ invalid:'Most nem sikerült jó történetet írni. Próbáld újra!',busy:'A történetíró most túlterhelt. Próbáld meg pár perc múlva!',setup:'A történetíró nincs jól beállítva a szerveren. Szólj az oldal üzemeltetőjének!',unavailable:'A történetíró most nem érhető el. Próbáld meg később!',interrupted:'A történet írása megszakadt, mert újraindult a szerver. Kérj egy újat!'};
 const stErr=e=>typeof e==='string'?ST_ERR[e]||'Valami nem sikerült. Próbáld újra!':'Nincs kapcsolat a szerverrel. Próbáld újra, ha van internet!';
 /*STORY*/
 // Az új szavak megkeresése a szövegben: egész szóként vagy kifejezésként, a kis- és nagybetűtől és az aposztróf fajtájától függetlenül.
