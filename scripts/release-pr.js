@@ -1,6 +1,6 @@
 'use strict';
 // MONFR-22: opens or updates the single "Release vX.Y.Z [skip bump]" PR from release/next to main.
-// Called by .github/workflows/version-bump.yml (staged in ci/pending-workflows/). Uses Node's fetch,
+// Called by .github/workflows/version-bump.yml. Uses Node's fetch,
 // so the CI VM needs no gh CLI. Env: GH_TOKEN, REPO (owner/name), VERSION (vX.Y.Z), LEVEL, GITHUB_SHA.
 
 async function upsertReleasePr({ token, repo, version, level, sha, fetchImpl = fetch }) {

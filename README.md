@@ -188,11 +188,19 @@ The site installs as an app from the browser menu ("Add to Home Screen" / "Insta
 ## Versioning
 
 The version lives in `package.json` and is shown at the bottom of every page (and in `/health`).
-It is bumped automatically: on every push to `main` (every merged PR) the **Version bump** GitHub Action
-bumps the patch version, commits `Release vX.Y.Z` and tags it. Put `#minor` or `#major` in the PR title
-for a bigger bump, or `[skip bump]` in the commit message to skip it. Don't edit the version by hand.
+Don't edit it by hand; the **Version bump** GitHub Action does it in two steps, because `main` only accepts pull requests:
 
-Coolify may deploy twice per merge (the merge commit, then the release commit); the second one carries the new version.
+1. After every merge to `main` it opens (or updates) one pull request, `Release vX.Y.Z [skip bump]`.
+2. When you merge that pull request, it tags `main` as `vX.Y.Z`.
+
+Several merges before the release PR is merged make one release. It is a patch release unless one of the merged
+PR titles has `#minor` or `#major`. `[skip bump]` in a PR title skips step 1 for that merge.
+Keep `[skip bump]` in the release PR's merge message (it is there by default): it is what starts step 2.
+
+The action needs one repo setting: Settings → Actions → General → Workflow permissions →
+"Allow GitHub Actions to create and approve pull requests".
+
+The app shows the new version only after a deploy that includes the merged release PR.
 
 ## Development
 
