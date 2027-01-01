@@ -85,14 +85,14 @@ const cmds = {
     console.log(`${rec.username}: server TTS ${t.token ? 'with their own token' : t.enabled ? `with the shared token${process.env.TTS_TOKEN ? '' : ' (TTS_TOKEN is not set in this environment!)'}` : 'off'}`);
   },
 
-  // Stories written by the LLM: on / off per user. Writing them also needs ANTHROPIC_API_KEY on the server.
+  // Stories written by the LLM: on / off per user. Writing them also needs OLLAMA_API_KEY on the server.
   async stories(username, action = 'show') {
     const usage = 'usage: stories <user> [on|off]';
     need(username, usage);
     need(['show', 'on', 'off'].includes(action), usage);
     const rec = action === 'show' ? await store.getUser(username) : await store.setStories(username, action === 'on');
     need(rec, `No user "${username}".`);
-    console.log(`${rec.username}: stories ${rec.stories && rec.stories.enabled ? `on${process.env.ANTHROPIC_API_KEY ? '' : ' (ANTHROPIC_API_KEY is not set in this environment!)'}` : 'off'}`);
+    console.log(`${rec.username}: stories ${rec.stories && rec.stories.enabled ? `on${process.env.OLLAMA_API_KEY ? '' : ' (OLLAMA_API_KEY is not set in this environment!)'}` : 'off'}`);
   },
 
   async logout(username) {

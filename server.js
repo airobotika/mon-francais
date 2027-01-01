@@ -121,12 +121,12 @@ function ttsLimited(u) {
 setInterval(() => { const now = Date.now(); for (const [k, v] of ttsUse) if (v.reset < now) ttsUse.delete(k); }, 60e3).unref();
 
 /* ---------- stories (optional) ----------
-   Claude writes a short French story from the user's word lists (stories.js, README "Történetek").
+   A language model on our Ollama server writes a short French story from the user's word lists (stories.js, README "Történetek").
    The admin turns it on per user (`make stories NAME=… ON=1`). The API key stays on the server. */
 const { limit: STORY_DAILY_LIMIT, warning: storyLimitWarning } = parseLimit(process.env.STORY_DAILY_LIMIT);
 if (storyLimitWarning) console.warn('Stories: ' + storyLimitWarning);
 const stories = createStories({
-  userDir: store.userDir, apiKey: process.env.ANTHROPIC_API_KEY || '', apiUrl: process.env.ANTHROPIC_BASE_URL || '',
+  userDir: store.userDir, apiKey: process.env.OLLAMA_API_KEY || '', apiUrl: process.env.OLLAMA_URL || '',
   model: process.env.STORY_MODEL || '', dailyLimit: STORY_DAILY_LIMIT,
 });
 const storiesOn = acc => !!(acc && acc.stories && acc.stories.enabled);
@@ -365,5 +365,5 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(PORT, () => console.log(`Mon Français v${VERSION} on :${PORT}, data in ${store.DATA_DIR}`));
 ttsCache.stats().then(s => console.log(`TTS cache: ${s.files} clips, ${(s.bytes / 1048576).toFixed(1)} MB, cap ${s.maxBytes ? s.maxBytes / 1048576 + ' MB' : 'none'}`), e => console.error('TTS cache:', e.message));
-console.log(stories.available ? `Stories: ${stories.model}, ${stories.dailyLimit} per user per day` : 'Stories: off (ANTHROPIC_API_KEY is not set)');
+console.log(stories.available ? `Stories: ${stories.model}, ${stories.dailyLimit} per user per day` : 'Stories: off (OLLAMA_API_KEY is not set)');
 for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => server.close(() => store.pendingWrites().then(() => process.exit(0))));

@@ -1,16 +1,16 @@
 'use strict';
-// Történetek (stories): Claude writes a short French story from the words of a user's active word lists
+// Történetek (stories): a language model on an Ollama server writes a short French story from the words of a user's active word lists
 // plus a few words the user has never seen. The page then asks the meaning of the new words (to be
 // guessed from the context) and five questions about the story. See README "Történetek".
 //
 //   <userDir>/stories/<id>.json   one story: { id, status: pending|ready|failed, createdAt, level, length, topic,
-//                                   error?, model?, usage?, title, title_hu, paragraphs, new_words, questions }
+//                                   error?, model?, took?, title, title_hu, paragraphs, new_words, questions }
 //   <userDir>/story-quota.json    { day, n }: stories started that day, so the daily limit survives
 //                                   restarts and deleted stories
 //
-// Writing a story takes a minute or two, and the live site sits behind a proxy that cuts long requests.
+// Writing a story takes a minute or more, and the live site sits behind a proxy that cuts long requests.
 // So create() only starts the work and returns; the page polls the story until it is ready.
-// The username is never sent to the API: only the level, the length, the topic and the word lists.
+// The username is never sent to the model: only the level, the length, the topic and the word lists.
 const fs = require('fs');
 const fsp = fs.promises;
 const path = require('path');
@@ -23,9 +23,13 @@ const QUESTIONS = 5;  // questions per story
 const MIN_FRESH = 3;  // a story with fewer usable new words is rejected
 const KEEP = 50;      // stories kept per user; the oldest are removed when a new one is ready
 const MAX_FOCUS = 20, MAX_KNOWN = 4000, MAX_WORD = 80, MAX_TOPIC = 80;
-const DEFAULT_MODEL = 'claude-opus-5-6', DEFAULT_LIMIT = 5;
-const API_VERSION = '2026-10-21';
-const FALLBACK_BETA = 'server-side-fallback-2026-07-01';
+const DEFAULT_URL = 'https://ollama.airobotika.com', DEFAULT_MODEL = 'niko38:latest', DEFAULT_LIMIT = 5;
+// The model reads at most CONTEXT tokens, prompt and story together. Ollama cuts a longer prompt without saying so,
+// so buildBody() sends at most KNOWN_CHARS characters of known words; checkStory() still knows them all.
+const TRIES = 5;               // tries of one request when the server can't be reached or is busy
+const ATTEMPTS = 3;            // stories asked for before giving up
+const MAX_REPLY = 60000;       // characters
+const CONTEXT = 20480, MAX_OUTPUT = 8000, KNOWN_CHARS = 20000;
 const ID = /^[0-9a-f]{16}$/;
 
 // A setting is suggested when the user gives no topic: without it the stories come out much alike.
@@ -74,11 +78,17 @@ Hungarian:
 - title_hu and each paragraph's hu are a faithful, natural Hungarian translation, paragraph by paragraph.
 - All Hungarian text is for the learner: plain, friendly and correct, addressing them informally (tegezve).`;
 
+// The second request: the same model corrects its own story. A local model writes better than it spells at the first go.
+const PROOF = `You proofread French reading texts for Hungarian children of 10 to 14 who learn French. You get one text as JSON: the story with its Hungarian translation, its new words, and questions about it. Return the same JSON, corrected.
+
+- French: fix grammar only (agreement of adjectives and participles with the person they describe, verb forms, articles, spelling). Keep the words, the level and the length. If you change a sentence, make the same change in "form" and "evidence", which are copied from the story.
+- Hungarian (title_hu, hu, wrong_hu, clue_hu, note, q_hu, correct_hu, explanation_hu): fix mistranslations, wrong endings, invented words, a / az, and phrases no native speaker would write. Every text must say the same as the French beside it. Use the informal form, and Hungarian quotation marks („ ”). Keep names as they are in French and add Hungarian endings to them (Léa, Léát, Léával; Léo, Léót). French words quoted in clue_hu stay French.
+- Keep the order and the number of paragraphs, new words, questions and answers. Do not add comments.`;
+
 const str = { type: 'string' };
 const list = items => ({ type: 'array', items });
 const obj = properties => ({ type: 'object', additionalProperties: false, required: Object.keys(properties), properties });
-// Only plain JSON Schema keywords: the API refuses others, and it does not enforce lengths or item counts.
-// checkStory() checks those.
+// Ollama makes the reply follow this schema. It does not see lengths or item counts: checkStory() checks those.
 const SCHEMA = obj({
   title: str, title_hu: str,
   paragraphs: list(obj({ fr: str, hu: str })),
@@ -120,8 +130,24 @@ const hu = (s, max) => (typeof s === 'string' ? s : '').normalize('NFC').replace
 const fr = (s, max) => hu(s, max).replace(/[’‘ʼ]/g, "'");
 const countWords = s => s.split(/\s+/).filter(x => /\p{L}/u.test(x)).length;
 
-/* ---------- the request ---------- */
-function buildBody(p, { fallbacks = true } = {}) {
+/* ---------- the requests ---------- */
+const BASE = {
+  // As a stream: Cloudflare, in front of the server, gives up on an answer that takes 100 seconds to begin.
+  stream: true, think: false, format: SCHEMA,
+  options: { num_ctx: CONTEXT, num_predict: MAX_OUTPUT, temperature: 0.7 },
+};
+// All the words if they fit in KNOWN_CHARS, otherwise a random part of them.
+function fitWords(words) {
+  if (words.join('\n').length <= KNOWN_CHARS) return words;
+  const out = [], pool = words.slice();
+  for (let left = KNOWN_CHARS; pool.length;) {
+    const w = pool.splice(crypto.randomInt(pool.length), 1)[0];
+    if ((left -= w.length + 1) < 0) break;
+    out.push(w);
+  }
+  return out;
+}
+function buildBody(p) {
   const L = LENGTHS[p.length];
   const user = [
     `level: ${p.level}`,
@@ -130,17 +156,13 @@ function buildBody(p, { fallbacks = true } = {}) {
     p.topic ? `<topic>${p.topic}</topic>` : `topic: none given. Suggested setting: ${p.setting || SETTINGS[0]}`,
     '', '<recent_titles>', ...(p.recent || []), '</recent_titles>',
     '', '<focus_words>', ...p.focus.map(w => `${w.fr} — ${w.hu}`), '</focus_words>',
-    '', '<known_words>', ...p.known, '</known_words>',
+    '', '<known_words>', ...fitWords(p.known), '</known_words>',
     ...(p.note ? ['', p.note] : []),
   ].join('\n');
-  const body = {
-    model: p.model, max_tokens: 16000, system: SYSTEM, messages: [{ role: 'user', content: user }],
-    // Thinking is always on for the current models; effort sets its depth. The schema makes the reply parseable JSON.
-    output_config: { effort: 'medium', format: { type: 'json_schema', schema: SCHEMA } },
-  };
-  // If the safety filter declines by mistake, the API answers with the model it recommends instead.
-  if (fallbacks) body.fallbacks = 'default';
-  return body;
+  return { ...BASE, model: p.model, messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: user }] };
+}
+function proofBody(model, story) {
+  return { ...BASE, model, messages: [{ role: 'system', content: PROOF }, { role: 'user', content: JSON.stringify(story) }], options: { ...BASE.options, temperature: 0.2 } };
 }
 
 /* ---------- checks the schema cannot make ---------- */
@@ -179,6 +201,9 @@ function checkStory(data, p) {
   const flat = squash(full), questions = [];
   for (const x of arr(data.questions)) {
     const q = { q: fr(x && x.q, 300), q_hu: hu(x && x.q_hu, 300), correct: fr(x && x.correct, 200), correct_hu: hu(x && x.correct_hu, 200), wrong: [], wrong_hu: [], explanation_hu: hu(x && x.explanation_hu, 600), evidence: fr(x && x.evidence, 500) };
+    // Some models repeat the translation after the French question: "Où est-il ? (Hol van?)". The page shows it only on request.
+    const tail = q.q.match(/^(.*\S)\s*\(([^()]*)\)$/);
+    if (tail && squash(tail[2]) === squash(q.q_hu)) q.q = tail[1];
     const wrongHu = arr(x && x.wrong_hu), wrong = distinct(arr(x && x.wrong).map((t, i) => ({ t: fr(t, 200), hu: hu(wrongHu[i], 200) })), [q.correct]).slice(0, 3);
     if (!q.q || !q.correct || wrong.length < 3) { problems.push(`a question needs a right answer and three different wrong answers`); continue; }
     q.wrong = wrong.map(o => o.t); q.wrong_hu = wrong.map(o => o.hu);
@@ -201,7 +226,7 @@ function parseLimit(raw) {
 }
 
 const pub = (status, code) => Object.assign(new Error(code), { status, expose: true });     // shown to the page
-const fail = (code, billed = false) => Object.assign(new Error(code), { story: true, code, billed }); // stored in the story
+const fail = code => Object.assign(new Error(code), { story: true, code }); // stored in the story
 const pad = n => String(n).padStart(2, '0');
 const dayOf = t => { const d = new Date(t); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 async function readJson(file) {
@@ -215,12 +240,13 @@ async function writeJson(file, value) {
 }
 
 /* ---------- the service ---------- */
-// userDir(username) -> that user's data folder. apiKey '' = stories cannot be written (old ones stay readable).
+// userDir(username) -> that user's data folder. Without an apiKey stories can only be written on a server other than the
+// default one, which needs a key; old stories stay readable.
 function createStories({ userDir, apiKey = '', apiUrl = '', model = '', dailyLimit = DEFAULT_LIMIT, keep = KEEP,
-  fetchImpl = (...a) => fetch(...a), now = () => Date.now(), retryMs = 2000, timeoutMs = 240000, log = m => console.error(m) }) {
-  const url = (String(apiUrl || '').trim() || 'https://api.anthropic.com').replace(/\/+$/, '') + '/v1/messages';
+  fetchImpl = (...a) => fetch(...a), now = () => Date.now(), retryMs = 5000, timeoutMs = 600000, log = m => console.error(m) }) {
+  const server = (String(apiUrl || '').trim() || DEFAULT_URL).replace(/\/+$/, ''), url = server + '/api/chat';
+  const available = !!apiKey || server !== DEFAULT_URL;
   model = String(model || '').trim() || DEFAULT_MODEL;
-  let fallbacks = !/haiku/i.test(model); // Haiku has no server-side fallback
   const dir = u => path.join(userDir(u), 'stories');
   const file = (u, id) => path.join(dir(u), `${id}.json`);
   const quotaFile = u => path.join(userDir(u), 'story-quota.json');
@@ -239,85 +265,96 @@ function createStories({ userDir, apiKey = '', apiUrl = '', model = '', dailyLim
     return q && q.day === day && q.n > 0 ? { day, n: q.n } : { day, n: 0 };
   }
   const quotaView = n => ({ limit: dailyLimit, used: n, left: Math.max(0, dailyLimit - n) });
-  async function giveBack(u, at) { // a story that failed without being billed does not use up a slot
+  async function giveBack(u, at) { // a story that failed does not use up a slot
     const q = await readJson(quotaFile(u));
     if (q && q.day === dayOf(at) && q.n > 0) await writeJson(quotaFile(u), { day: q.day, n: q.n - 1 });
   }
 
-  // One request, repeated when repeating can help. Returns the API's message.
+  // Reads the streamed reply: one JSON object per line. Returns { text, reason }; throws if it breaks off.
+  async function readReply(r) {
+    let buf = '', text = '', end = null;
+    const line = l => {
+      if (!l.trim() || end) return;
+      const m = JSON.parse(l);
+      if (m.error) throw new Error(String(m.error).slice(0, 200));
+      text += (m.message && m.message.content) || '';
+      if (text.length > MAX_REPLY) throw new Error('the reply is too long');
+      if (m.done) end = m.done_reason || 'stop';
+    };
+    const dec = new TextDecoder();
+    for await (const c of r.body) {
+      buf += dec.decode(c, { stream: true });
+      const lines = buf.split('\n'); buf = lines.pop();
+      lines.forEach(line);
+    }
+    line(buf + dec.decode());
+    if (!end) throw new Error('the reply broke off');
+    return { text, reason: end };
+  }
+
+  // One request, repeated when repeating can help: up to TRIES times over about two minutes. Other jobs on the same GPU
+  // can stop the Ollama server for a while.
   async function post(body) {
-    for (let n = 0; ;) {
-      const headers = { 'content-type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': API_VERSION };
-      if (body.fallbacks) headers['anthropic-beta'] = FALLBACK_BETA;
-      let r;
-      try { r = await fetchImpl(url, { method: 'POST', headers, body: JSON.stringify(body), signal: AbortSignal.timeout(timeoutMs) }); }
-      catch (e) {
-        const timedOut = !!e && (e.name === 'TimeoutError' || e.name === 'AbortError');
-        log(`stories: the request failed (${timedOut ? 'timeout' : (e && e.cause && (e.cause.code || e.cause.message)) || (e && e.message)})`);
-        if (timedOut || n >= 2) throw fail('unavailable'); // a request that ran for minutes is not sent again
-        await sleep(retryMs * 4 ** n++);
-        continue;
+    for (let n = 0; ; n++) {
+      let code = 'unavailable';
+      try {
+        const r = await fetchImpl(url, { method: 'POST', headers: { 'content-type': 'application/json', ...(apiKey ? { authorization: `Bearer ${apiKey}` } : {}) }, body: JSON.stringify(body), signal: AbortSignal.timeout(timeoutMs) });
+        if (r.status === 200) return await readReply(r);
+        const e = await r.json().catch(() => ({}));
+        log(`stories: the Ollama server answered ${r.status} ${String((e && e.error) || '').slice(0, 200)}`.replace(/\s+/g, ' ').trim());
+        if (r.status !== 429 && r.status < 500) throw fail('setup'); // the key, the model's name or the request is wrong
+        if (r.status === 429 || r.status === 503) code = 'busy';     // 503: its queue is full
+      } catch (e) {
+        if (e.story) throw e;
+        const timedOut = e.name === 'TimeoutError' || e.name === 'AbortError';
+        log(`stories: the request failed (${timedOut ? 'timeout' : (e.cause && (e.cause.code || e.cause.message)) || e.message})`);
+        if (timedOut) throw fail('unavailable'); // a request that ran for minutes is not sent again
       }
-      if (r.status === 200) {
-        try { return await r.json(); } catch { log('stories: the reply could not be read'); throw fail('unavailable', true); }
-      }
-      const err = await r.json().catch(() => ({})), e = (err && err.error) || {};
-      log(`stories: the API answered ${r.status} ${e.type || ''} ${String(e.message || '').slice(0, 200)} ${r.headers.get('request-id') || err.request_id || ''}`.replace(/\s+/g, ' ').trim());
-      if (r.status === 400 && body.fallbacks) { // the fallback beta may not be open to this key or model: go on without it
-        delete body.fallbacks; fallbacks = false;
-        log('stories: sending requests without "fallbacks" from now on');
-        continue;
-      }
-      if (r.status === 429 || r.status >= 500) {
-        if (n >= 2) throw fail(r.status === 429 || r.status === 529 ? 'busy' : 'unavailable');
-        const after = parseFloat(r.headers.get('retry-after'));
-        await sleep(Number.isFinite(after) && after >= 0 ? Math.min(after, 30) * 1000 : retryMs * 4 ** n);
-        n++;
-        continue;
-      }
-      throw fail('setup'); // 400, 401, 402, 403, 404, 413: the key, the model or the request is wrong; trying again cannot help
+      if (n >= TRIES - 1) throw fail(code);
+      await sleep(Math.min(retryMs * 3 ** n, 60000));
     }
   }
 
-  // Up to two stories are asked for: the second when the first is cut short, does not match the schema, or fails checkStory().
+  // Asks again, with the reason, when a story is cut short or fails checkStory().
   async function generate(p) {
-    let billed = false, note = '';
-    const usage = [];
-    for (let attempt = 0; attempt < 2; attempt++) {
-      let msg;
-      try { msg = await post(buildBody({ ...p, model, note }, { fallbacks })); }
-      catch (e) { if (e.story) e.billed = e.billed || billed; throw e; }
-      const out = msg && msg.usage && msg.usage.output_tokens;
-      if (out === undefined || out > 0) billed = true;
-      if (msg && msg.usage) usage.push({ model: msg.model, input_tokens: msg.usage.input_tokens, output_tokens: out });
-      if (!msg || msg.stop_reason === 'refusal') { log(`stories: the request was declined (${(msg && msg.stop_details && msg.stop_details.category) || 'no category'})`); throw fail('refused', billed); }
-      if (msg.stop_reason !== 'end_turn') { log(`stories: the reply ended with ${msg.stop_reason}`); continue; } // schema_enforcement_failed, max_tokens…: discard it
-      const texts = (Array.isArray(msg.content) ? msg.content : []).filter(b => b && b.type === 'text');
+    let note = '';
+    for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
+      const { text, reason } = await post(buildBody({ ...p, model, note }));
+      if (reason !== 'stop') { log(`stories: the reply ended with ${reason}`); continue; } // length: it was cut off
       let data = null;
-      try { data = JSON.parse(texts[texts.length - 1].text); } catch { log('stories: the reply was not JSON'); continue; }
+      try { data = JSON.parse(text); } catch { log('stories: the reply was not JSON'); continue; }
       const c = checkStory(data, p);
-      if (c.story) return { story: c.story, model: msg.model, usage };
+      if (c.story) return proofread(c.story, p);
       log(`stories: the story was rejected: ${c.problem}`);
       note = `An earlier story for this request was rejected by the app's automatic checks: ${c.problem}. Write a new one that passes them.`;
     }
-    throw fail('invalid', billed);
+    throw fail('invalid');
+  }
+
+  // The corrected story, or the first version if the correction fails or loses a word or a question.
+  async function proofread(story, p) {
+    try {
+      const { text, reason } = await post(proofBody(model, story));
+      const c = reason === 'stop' ? checkStory(JSON.parse(text), p) : { problem: `it ended with ${reason}` };
+      if (c.story && c.story.new_words.length === story.new_words.length && c.story.paragraphs.length === story.paragraphs.length) return c.story;
+      log(`stories: the proofread story was not used: ${c.problem || 'something is missing from it'}`);
+    } catch (e) { log(`stories: proofreading failed (${e.message})`); }
+    return story;
   }
 
   async function run(u, rec, p) {
-    let out, refund = false;
-    try {
-      const g = await generate(p);
-      out = { ...rec, status: 'ready', model: g.model, usage: g.usage, ...g.story };
-    } catch (e) {
+    let out;
+    const t0 = Date.now();
+    try { out = { ...rec, status: 'ready', model, ...await generate(p) }; }
+    catch (e) {
       if (!e.story) log(`stories: ${e.stack || e}`);
       out = { ...rec, status: 'failed', error: e.story ? e.code : 'unavailable' };
-      refund = !(e.story && e.billed);
     }
+    out.took = Math.round((Date.now() - t0) / 1000); // seconds
     await locked(u, async () => {
       try {
         await writeJson(file(u, rec.id), out);
-        if (refund) await giveBack(u, rec.createdAt);
-        if (out.status === 'ready') await prune(u);
+        if (out.status === 'ready') await prune(u); else await giveBack(u, rec.createdAt);
       } catch (e) { log(`stories: could not store a story (${e.code || e.message})`); } // it stays "pending" and load() settles it
       finally { running.delete(u); }
     });
@@ -365,7 +402,7 @@ function createStories({ userDir, apiKey = '', apiUrl = '', model = '', dailyLim
   // Starts a story and returns { id, limit, used, left }. Throws bad_request, stories_unavailable, story_pending or daily_limit.
   async function create(u, raw) {
     const p = parseParams(raw);
-    if (!apiKey) throw pub(503, 'stories_unavailable');
+    if (!available) throw pub(503, 'stories_unavailable');
     const recent = (await summaries(u)).filter(s => s.status === 'ready' && s.title).slice(0, 8).map(s => s.title);
     return locked(u, async () => {
       if (running.has(u)) throw pub(409, 'story_pending');
@@ -386,7 +423,7 @@ function createStories({ userDir, apiKey = '', apiUrl = '', model = '', dailyLim
   async function get(u, id) {
     const rec = ID.test(String(id)) ? await load(u, id) : null;
     if (!rec) throw pub(404, 'not_found');
-    const { usage, topic, ...shown } = rec; // what it cost is the admin's business: see the file
+    const { took, topic, ...shown } = rec;
     return shown;
   }
 
@@ -401,11 +438,11 @@ function createStories({ userDir, apiKey = '', apiUrl = '', model = '', dailyLim
 
   async function overview(u) {
     const stories = await summaries(u); // first: settling an interrupted story gives its slot back
-    return { available: !!apiKey, ...quotaView((await quota(u)).n), stories };
+    return { available, ...quotaView((await quota(u)).n), stories };
   }
 
   const pending = () => Promise.allSettled([...jobs]);
-  return { available: !!apiKey, model, dailyLimit, create, get, remove, overview, pending };
+  return { available, model, dailyLimit, create, get, remove, overview, pending };
 }
 
-module.exports = { createStories, parseLimit, buildBody, checkStory, hasForm, bare, LEVELS, LENGTHS, SCHEMA, QUESTIONS, DEFAULT_MODEL, DEFAULT_LIMIT };
+module.exports = { createStories, parseLimit, buildBody, proofBody, checkStory, hasForm, bare, LEVELS, LENGTHS, SCHEMA, QUESTIONS, KNOWN_CHARS, DEFAULT_URL, DEFAULT_MODEL, DEFAULT_LIMIT };

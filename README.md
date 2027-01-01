@@ -6,7 +6,7 @@ French practice app for several users. Each user has their own account and their
 - `public/login.html` – login / registration page
 - `server.js` – zero-dependency Node server
 - `store.js` – file-based storage shared by the server and the CLI
-- `stories.js` – stories written by the Claude API (optional, see "Történetek")
+- `stories.js` – stories written by a language model (optional, see "Történetek")
 - `cli.js` – admin CLI, run through `make`
 - `dictionary/base.csv` – shared base dictionary, available to every user
 
@@ -73,9 +73,9 @@ The numbers are not made on demand: `public/audio/numbers/<voice>/<key>.mp3` hol
 - A clip that sounds wrong: `node scripts/gen-numbers-audio.js --retake=<folder>/<key>:<1-8>` (e.g. `omni-fr-man/72:2`) records it again with other punctuation or at a slower pace. Listen, and try another number if needed. The choice is kept in `scripts/numbers-retakes.json`, so remaking the clip later gives the same take.
 - If a voice changes in the TTS service itself, delete its folder and run `make numbers-audio` again.
 
-## Történetek: stories written by Claude (optional)
+## Történetek: stories written by a language model (optional)
 
-The 📖 Történetek module trains reading in context. The server asks the Claude API for a short French story built from the user's active word lists plus a few words they don't have yet. The user:
+The 📖 Történetek module trains reading in context. The server asks a model on our Ollama server (`https://ollama.airobotika.com`, on niko) for a short French story built from the user's active word lists plus a few words they don't have yet. The user:
 
 1. reads the story (new words are underlined, no meaning shown; ▶ / 🐢 reads it aloud, tapping a sentence replays it),
 2. guesses each new word from its sentence (4 Hungarian meanings), then sees the word, its meaning and the clue in the text,
@@ -86,27 +86,27 @@ Each answer counts towards the daily streak. Story answers don't change the repe
 
 **Turning it on**
 
-1. Set `ANTHROPIC_API_KEY` for the app (in Coolify: the app's Environment Variables) and redeploy. At start the log says `Stories: claude-opus-5-6, 5 per user per day`, or `Stories: off (ANTHROPIC_API_KEY is not set)`.
+1. Set `OLLAMA_API_KEY` for the app (in Coolify: the app's Environment Variables) to the Ollama server's key and redeploy. At start the log says `Stories: niko38:latest, 5 per user per day`, or `Stories: off (OLLAMA_API_KEY is not set)`.
 2. `make stories NAME=anna ON=1` (`ON=0` turns it off; without `ON` it only shows the setting). Only these users get the tile. `make users` has a `stories` column.
 
 | Env var | Default | |
 |---|---|---|
-| `ANTHROPIC_API_KEY` | none | Without it nobody can start a story; stories already written can still be read. |
-| `STORY_MODEL` | `claude-opus-5-6` | `claude-sonnet-5-6` costs about half. |
+| `OLLAMA_API_KEY` | none | The Ollama server's key, sent as a bearer token. Without it nobody can start a story; stories already written can still be read. |
+| `OLLAMA_URL` | `https://ollama.airobotika.com` | Another Ollama server. One without a key works too. |
+| `STORY_MODEL` | `niko38:latest` | Any model on that server. See "Which model" below before changing it. |
 | `STORY_DAILY_LIMIT` | `5` | New stories per user per day (the server's clock). `0` stops new stories. A value that isn't a whole number keeps 5 and logs a warning. |
-| `ANTHROPIC_BASE_URL` | `https://api.anthropic.com` | Used by the tests. `docker-compose.yml` doesn't pass it on. |
 
-**What is sent to Anthropic:** the level, the length, the optional topic, up to 20 words to practise with their Hungarian meaning, and the French side of the active word lists (up to 4,000 words), so the model knows which words are new. The username and the progress are not sent. Claude Opus 5.6 is only available with 30-day data retention at Anthropic. The API key stays on the server: it is never sent to the browser or written to the log.
+**What the model gets:** the level, the length, the optional topic, up to 20 words to practise with their Hungarian meaning, and the French side of the active word lists, so it knows which words are new. The username and the progress are not sent. With a local model nothing leaves our own server; the `:cloud` models of Ollama run at Ollama.
 
-**Cost:** roughly 10 US cents per story with the default model. This is an estimate from the token prices, not a measurement; a story that has to be asked for twice costs double. The stored story records the tokens used (`usage`), so the real figure can be read from `/data/users/<user>/stories/*.json`.
+**Which model:** tested on 2027-01-01 with this prompt. `niko38:latest` (Qwen 3.8 27B) wrote the best French and Hungarian of the local models. `qwen3.6:27b` is usable but slower. Don't use `gemma4` (it translated "singe", monkey, with an ethnic name throughout), `gpt-oss:20b` (new words with wrong meanings) or `ornith-1.5:35b` (too short, clues in French). The Hungarian is not perfect with any of them, so read a few stories after changing the model.
 
 **How it works**
 
-- `stories.js` holds the prompt, the output schema, the API call, the checks and the storage. It calls `POST /v1/messages` with Node's `fetch`; there is no SDK because the server has no dependencies and the image has no `npm install`.
-- Writing takes 1–2 minutes, so `POST /api/stories` only starts it (`202` with the id) and the page asks every 3 seconds. The user can leave and come back. One story at a time per user.
-- The server checks every story before saving it: a new word must really be in the text and must not be in the user's lists (such a word is dropped; at least 3 must remain), and there must be 5 questions with 4 different answers. A story that fails, is cut short or doesn't match the schema is asked for once more.
-- The request asks for Anthropic's server-side fallback (`fallbacks: "default"`, a beta), so another Claude model answers if the safety filter declines by mistake. If the API refuses that field, the server leaves it out from then on. It is not sent for Haiku models.
-- Errors: on a rate limit, overload or server error the request is tried up to 3 times. A failed story is listed with its reason. Its daily slot is given back unless the API billed for output. A story that was being written when the server restarted is marked failed and its slot is given back.
+- `stories.js` holds the prompt, the output schema, the call, the checks and the storage. It calls Ollama's `POST /api/chat` with a JSON schema and reads the reply as a stream, because Cloudflare gives up on an answer that takes 100 seconds to begin.
+- Writing takes about 1–2 minutes, 10–15 minutes when another job holds niko's GPU 0 (measured: 6 instead of about 95 tokens per second), so `POST /api/stories` only starts it (`202` with the id) and the page asks every 3 seconds. The user can leave and come back. One story at a time per user.
+- The server checks every story before saving it: a new word must really be in the text and must not be in the user's lists (such a word is dropped; at least 3 must remain), and there must be 5 questions with 4 different answers. A story that fails or is cut short is asked for again, up to 3 times in all.
+- Errors: when the server is busy, restarting or can't be reached, the request is tried up to 5 times over about 2 minutes. A failed story is listed with its reason and its daily slot is given back. So is one that was being written when the app restarted.
+- The stories need niko: when it is off, or another job holds its GPU, they fail or take much longer (see above). Nothing else in the app depends on it.
 - Storage: `/data/users/<user>/stories/<id>.json`, the newest 50 per user. They are outside `state.json`, so the daily backups don't grow. Only the scores are in the saved state (`stories`). `make delete-user NAME=… PURGE=1` removes them with the rest of the user's data.
 - API, all for logged-in users with stories turned on: `GET /api/stories` (list and today's numbers), `POST /api/stories` (start one), `GET /api/stories/item?id=` (one story), `POST /api/stories/delete`.
 - Stories need a connection; they don't work offline.
@@ -125,7 +125,7 @@ make logout NAME=anna                  log out on all devices
 make delete-user NAME=anna [PURGE=1]   delete account (data kept unless PURGE=1)
 make import-legacy NAME=anna [FORCE=1] give the old single-user data to an account
 make tts NAME=anna ON=1|0             server voices with the shared TTS_TOKEN (TOKEN=… own token, CLEAR=1 removes it)
-make stories NAME=anna ON=1|0         stories written by Claude (needs ANTHROPIC_API_KEY, see "Történetek")
+make stories NAME=anna ON=1|0         stories written by a model on our Ollama server (needs OLLAMA_API_KEY, see "Történetek")
 ```
 
 Where the command runs:
@@ -146,7 +146,7 @@ User names are passed as `NAME=`, not `USER=`, because `USER` is already your sh
 3. Set the domain for the `app` service (port 3000), e.g. `https://francia.example.com:3000`.
 4. Optional: set the env var `PUBLIC_URL=https://francia.example.com` so `make invite` prints full links.
 5. Deploy, open the app's **Terminal** in Coolify and run `make invite NOTE="…"`. Send the link.
-6. Optional: for the stories module set `ANTHROPIC_API_KEY`, redeploy and run `make stories NAME=… ON=1` (see "Történetek").
+6. Optional: for the stories module set `OLLAMA_API_KEY`, redeploy and run `make stories NAME=… ON=1` (see "Történetek").
 
 ### Upgrading from the single-user version
 
