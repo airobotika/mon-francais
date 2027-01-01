@@ -103,10 +103,10 @@ Each answer counts towards the daily streak. Story answers don't change the repe
 **How it works**
 
 - `stories.js` holds the prompt, the output schema, the call, the checks and the storage. It calls Ollama's `POST /api/chat` with a JSON schema and reads the reply as a stream, because Cloudflare gives up on an answer that takes 100 seconds to begin.
-- Writing takes about 1–2 minutes, longer when niko's GPU is busy, so `POST /api/stories` only starts it (`202` with the id) and the page asks every 3 seconds. The user can leave and come back. One story at a time per user.
+- Writing takes about 1–2 minutes, 10–15 minutes when another job holds niko's GPU 0 (measured: 6 instead of about 95 tokens per second), so `POST /api/stories` only starts it (`202` with the id) and the page asks every 3 seconds. The user can leave and come back. One story at a time per user.
 - The server checks every story before saving it: a new word must really be in the text and must not be in the user's lists (such a word is dropped; at least 3 must remain), and there must be 5 questions with 4 different answers. A story that fails or is cut short is asked for again, up to 3 times in all.
 - Errors: when the server is busy, restarting or can't be reached, the request is tried up to 5 times over about 2 minutes. A failed story is listed with its reason and its daily slot is given back. So is one that was being written when the app restarted.
-- The stories need niko: when it is off, or another job holds its GPU, they fail or take much longer. Nothing else in the app depends on it.
+- The stories need niko: when it is off, or another job holds its GPU, they fail or take much longer (see above). Nothing else in the app depends on it.
 - Storage: `/data/users/<user>/stories/<id>.json`, the newest 50 per user. They are outside `state.json`, so the daily backups don't grow. Only the scores are in the saved state (`stories`). `make delete-user NAME=… PURGE=1` removes them with the rest of the user's data.
 - API, all for logged-in users with stories turned on: `GET /api/stories` (list and today's numbers), `POST /api/stories` (start one), `GET /api/stories/item?id=` (one story), `POST /api/stories/delete`.
 - Stories need a connection; they don't work offline.

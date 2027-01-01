@@ -1276,7 +1276,7 @@ ACT.stnew=async a=>{const words=activeWords(),st=S.settings,me=ST;if(!words.leng
   try{const d=await invApi('/api/stories',{level:st.stLevel,length:st.stLen,topic:ST.topic,focus,known:words.slice(0,4000).map(w=>w.fr)});if(ST!==me)return;
     ST.view='wait';ST.id=d.id;ST.topic='';window.scrollTo(0,0);stWait();STT=setTimeout(stPoll,2000)}
   catch(e){if(ST!==me)return;toast(stErr(e),5000);stLoad()}};
-function stWait(){app.innerHTML=`${back}<h1 class="mt">📖 Történetek</h1><div class="card center"><div class="stwait" style="font-size:54px">✍️</div><h2>Írom a történetedet…</h2><p class="muted">Ez 1–2 percig tart. Közben nyugodtan gyakorolhatsz mást: a történet itt vár majd a Történeteim között.</p><button class="btn light" data-act="stlist">← Történetek</button></div>`}
+function stWait(){app.innerHTML=`${back}<h1 class="mt">📖 Történetek</h1><div class="card center"><div class="stwait" style="font-size:54px">✍️</div><h2>Írom a történetedet…</h2><p class="muted">Ez általában 1–2 perc, de ha sok a dolga a gépnek, 10–15 perc is lehet. Közben nyugodtan gyakorolhatsz mást: a történet itt vár majd a Történeteim között.</p><button class="btn light" data-act="stlist">← Történetek</button></div>`}
 async function stPoll(){const me=ST;if(!me||me.view!=='wait'||location.hash!=='#tortenetek')return;
   try{const d=await invApi('/api/stories/item?id='+encodeURIComponent(me.id));if(ST!==me||me.view!=='wait')return;
     if(d.status==='ready'){stOpen(d);return}
