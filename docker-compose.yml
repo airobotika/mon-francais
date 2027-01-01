@@ -16,6 +16,11 @@ services:
       - CF_ACCESS_CLIENT_SECRET=${CF_ACCESS_CLIENT_SECRET:-}
       # Size cap of the spoken-audio cache in /data/tts-cache (MB, 0 = no cap). See README "Audio cache".
       - TTS_CACHE_MAX_MB=${TTS_CACHE_MAX_MB:-512}
+      # Optional stories written by Claude (README "Történetek"). Without the key nobody can ask for a story.
+      # Turn it on per user with `make stories NAME=… ON=1`. STORY_DAILY_LIMIT = stories a user may start per day.
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
+      - STORY_MODEL=${STORY_MODEL:-claude-opus-5-6}
+      - STORY_DAILY_LIMIT=${STORY_DAILY_LIMIT:-5}
     volumes:
       # Named volume -> survives redeploys, rebuilds and container restarts
       - mon-francais-data:/data
