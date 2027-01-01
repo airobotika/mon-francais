@@ -1,8 +1,18 @@
-# Bumps package.json's version on every push to main (i.e. every merged PR),
-# commits it back and tags it (vX.Y.Z). The app shows this version in the page footer.
+# Version bump, PR-based (MONFR-22).
+# Why: the org ruleset on main requires a PR and only org admins may bypass it, so the
+# bot cannot push the bump straight to main.
 #
-# Default bump is patch. Put "#minor" or "#major" in the PR title (it ends up in the
-# merge commit message) to bump more. "[skip bump]" in the commit message skips it.
+# Flow:
+#   1. A normal merge to main -> job "bump" resets branch release/next to main, bumps
+#      package.json (patch; "#minor" / "#major" in the PR title bumps more) and opens or
+#      updates ONE PR "Release vX.Y.Z [skip bump]". Several merges before that PR is
+#      merged still give one release PR and one bump, at the highest level any of them asked for.
+#   2. Merging that release PR -> job "tag" tags main with the package.json version, so
+#      footer version == newest tag.
+#
+# One-time repo setting: Settings -> Actions -> General -> Workflow permissions ->
+# tick "Allow GitHub Actions to create and approve pull requests".
+# No gh CLI needed (the goorg-ci VMs may not have it): the PR is opened with Node's fetch.
 name: Version bump
 
 on:
@@ -11,6 +21,7 @@ on:
 
 permissions:
   contents: write
+  pull-requests: write
 
 concurrency:
   group: version-bump
@@ -30,27 +41,53 @@ jobs:
         with:
           node-version: 22
 
-      - name: Pick bump level from the commit message
+      - name: Pick bump level from the merges since the last release
         id: level
-        env:
-          MSG: ${{ github.event.head_commit.message }}
         run: |
+          last=$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null || true)
+          msgs=$(git log --first-parent --format=%B ${last:+"$last..HEAD"})
           level=patch
-          if printf '%s' "$MSG" | grep -qi '#major'; then level=major
-          elif printf '%s' "$MSG" | grep -qi '#minor'; then level=minor; fi
+          if grep -qi '#major' <<< "$msgs"; then level=major
+          elif grep -qi '#minor' <<< "$msgs"; then level=minor; fi
           echo "level=$level" >> "$GITHUB_OUTPUT"
 
-      - name: Bump, commit, tag, push
+      - name: Bump on release/next
+        id: bump
+        env:
+          LEVEL: ${{ steps.level.outputs.level }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          v=$(npm version "${{ steps.level.outputs.level }}" --no-git-tag-version)
+          git switch -C release/next
+          v=$(npm version "$LEVEL" --no-git-tag-version)
           git commit -am "Release ${v} [skip bump]"
-          git tag "${v}"
-          # Retry in case main moved while we ran.
-          for i in 1 2 3; do
-            git push origin HEAD:main && git push origin "${v}" && exit 0
-            git pull --rebase origin main
-            git tag -f "${v}"
-          done
-          exit 1
+          git push --force origin release/next
+          echo "version=${v}" >> "$GITHUB_OUTPUT"
+
+      - name: Open or update the release PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          VERSION: ${{ steps.bump.outputs.version }}
+          LEVEL: ${{ steps.level.outputs.level }}
+        run: node scripts/release-pr.js
+
+  tag:
+    if: ${{ contains(github.event.head_commit.message, '[skip bump]') }}
+    runs-on: goorg-ci
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Tag main with the package.json version
+        run: |
+          v="v$(node -p "require('./package.json').version")"
+          if git rev-parse -q --verify "refs/tags/${v}" >/dev/null; then echo "${v} already tagged"; exit 0; fi
+          git tag "${v}" "${GITHUB_SHA}"
+          git push origin "${v}"
