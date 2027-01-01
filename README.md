@@ -6,6 +6,7 @@ French practice app for several users. Each user has their own account and their
 - `public/login.html` – login / registration page
 - `server.js` – zero-dependency Node server
 - `store.js` – file-based storage shared by the server and the CLI
+- `stories.js` – stories written by the Claude API (optional, see "Történetek")
 - `cli.js` – admin CLI, run through `make`
 - `dictionary/base.csv` – shared base dictionary, available to every user
 
@@ -72,6 +73,44 @@ The numbers are not made on demand: `public/audio/numbers/<voice>/<key>.mp3` hol
 - A clip that sounds wrong: `node scripts/gen-numbers-audio.js --retake=<folder>/<key>:<1-8>` (e.g. `omni-fr-man/72:2`) records it again with other punctuation or at a slower pace. Listen, and try another number if needed. The choice is kept in `scripts/numbers-retakes.json`, so remaking the clip later gives the same take.
 - If a voice changes in the TTS service itself, delete its folder and run `make numbers-audio` again.
 
+## Történetek: stories written by Claude (optional)
+
+The 📖 Történetek module trains reading in context. The server asks the Claude API for a short French story built from the user's active word lists plus a few words they don't have yet. The user:
+
+1. reads the story (new words are underlined, no meaning shown; ▶ / 🐢 reads it aloud, tapping a sentence replays it),
+2. guesses each new word from its sentence (4 Hungarian meanings), then sees the word, its meaning and the clue in the text,
+3. answers 5 questions in French (4 answers each, 🇭🇺 Fordítás on request), each followed by a Hungarian explanation and the sentence that proves it,
+4. gets the score, the Hungarian translation, and can add the new words to their own list "Történetek szavai", so the other exercises and later stories use them.
+
+Each answer counts towards the daily streak. Story answers don't change the repetition schedule of any word.
+
+**Turning it on**
+
+1. Set `ANTHROPIC_API_KEY` for the app (in Coolify: the app's Environment Variables) and redeploy. At start the log says `Stories: claude-opus-5-6, 5 per user per day`, or `Stories: off (ANTHROPIC_API_KEY is not set)`.
+2. `make stories NAME=anna ON=1` (`ON=0` turns it off; without `ON` it only shows the setting). Only these users get the tile. `make users` has a `stories` column.
+
+| Env var | Default | |
+|---|---|---|
+| `ANTHROPIC_API_KEY` | none | Without it nobody can start a story; stories already written can still be read. |
+| `STORY_MODEL` | `claude-opus-5-6` | `claude-sonnet-5-6` costs about half. |
+| `STORY_DAILY_LIMIT` | `5` | New stories per user per day (the server's clock). `0` stops new stories. A value that isn't a whole number keeps 5 and logs a warning. |
+| `ANTHROPIC_BASE_URL` | `https://api.anthropic.com` | Used by the tests. `docker-compose.yml` doesn't pass it on. |
+
+**What is sent to Anthropic:** the level, the length, the optional topic, up to 20 words to practise with their Hungarian meaning, and the French side of the active word lists (up to 4,000 words), so the model knows which words are new. The username and the progress are not sent. Claude Opus 5.6 is only available with 30-day data retention at Anthropic. The API key stays on the server: it is never sent to the browser or written to the log.
+
+**Cost:** roughly 10 US cents per story with the default model. This is an estimate from the token prices, not a measurement; a story that has to be asked for twice costs double. The stored story records the tokens used (`usage`), so the real figure can be read from `/data/users/<user>/stories/*.json`.
+
+**How it works**
+
+- `stories.js` holds the prompt, the output schema, the API call, the checks and the storage. It calls `POST /v1/messages` with Node's `fetch`; there is no SDK because the server has no dependencies and the image has no `npm install`.
+- Writing takes 1–2 minutes, so `POST /api/stories` only starts it (`202` with the id) and the page asks every 3 seconds. The user can leave and come back. One story at a time per user.
+- The server checks every story before saving it: a new word must really be in the text and must not be in the user's lists (such a word is dropped; at least 3 must remain), and there must be 5 questions with 4 different answers. A story that fails, is cut short or doesn't match the schema is asked for once more.
+- The request asks for Anthropic's server-side fallback (`fallbacks: "default"`, a beta), so another Claude model answers if the safety filter declines by mistake. If the API refuses that field, the server leaves it out from then on. It is not sent for Haiku models.
+- Errors: on a rate limit, overload or server error the request is tried up to 3 times. A failed story is listed with its reason. Its daily slot is given back unless the API billed for output. A story that was being written when the server restarted is marked failed and its slot is given back.
+- Storage: `/data/users/<user>/stories/<id>.json`, the newest 50 per user. They are outside `state.json`, so the daily backups don't grow. Only the scores are in the saved state (`stories`). `make delete-user NAME=… PURGE=1` removes them with the rest of the user's data.
+- API, all for logged-in users with stories turned on: `GET /api/stories` (list and today's numbers), `POST /api/stories` (start one), `GET /api/stories/item?id=` (one story), `POST /api/stories/delete`.
+- Stories need a connection; they don't work offline.
+
 ## Admin commands
 
 ```
@@ -79,13 +118,14 @@ make help                              list everything
 make invite NOTE="Anna" [DAYS=14]      single-use invite code + link (DAYS=0: never expires)
 make invites                           list invites and who used them
 make revoke-invite CODE=ABCD...
-make users                             users, last save, word count
+make users                             users, last save, word count, who has server voices and stories
 make create-user NAME=anna [PASS=...]  create an account without an invite
 make passwd NAME=anna [PASS=...]       reset password (random if omitted); logs them out
 make logout NAME=anna                  log out on all devices
 make delete-user NAME=anna [PURGE=1]   delete account (data kept unless PURGE=1)
 make import-legacy NAME=anna [FORCE=1] give the old single-user data to an account
 make tts NAME=anna ON=1|0             server voices with the shared TTS_TOKEN (TOKEN=… own token, CLEAR=1 removes it)
+make stories NAME=anna ON=1|0         stories written by Claude (needs ANTHROPIC_API_KEY, see "Történetek")
 ```
 
 Where the command runs:
@@ -106,6 +146,7 @@ User names are passed as `NAME=`, not `USER=`, because `USER` is already your sh
 3. Set the domain for the `app` service (port 3000), e.g. `https://francia.example.com:3000`.
 4. Optional: set the env var `PUBLIC_URL=https://francia.example.com` so `make invite` prints full links.
 5. Deploy, open the app's **Terminal** in Coolify and run `make invite NOTE="…"`. Send the link.
+6. Optional: for the stories module set `ANTHROPIC_API_KEY`, redeploy and run `make stories NAME=… ON=1` (see "Történetek").
 
 ### Upgrading from the single-user version
 
@@ -122,6 +163,8 @@ Everything is stored in the named volume `mon-francais-data`, mounted at `/data`
 /data/sessions/…                                 logins (1 year, extended on use)
 /data/users/<user>/state.json                    current progress
 /data/users/<user>/backups/state-YYYY-MM-DD.json one snapshot per day, kept forever
+/data/users/<user>/stories/<id>.json             stories written for the user, newest 50 (see "Történetek")
+/data/users/<user>/story-quota.json              how many stories the user asked for today
 /data/tts-cache/<sha256>.mp3|wav                 spoken audio cache, disposable (see "Audio cache")
 ```
 
@@ -157,7 +200,7 @@ Coolify may deploy twice per merge (the merge commit, then the release commit); 
 make run     # http://localhost:3000, data in ./data
 make dev     # same, restarts on changes
 make numbers-audio  # missing clips of the numbers module (needs the TTS service)
-make test    # numbers test + conjugation engine test + spaced-repetition test + PWA test + TTS cache test + end-to-end smoke test (throwaway data dirs)
+make test    # numbers test + stories test + conjugation engine test + spaced-repetition test + PWA test + TTS cache test + end-to-end smoke test (throwaway data dirs)
 make up / make down / make logs   # docker compose
 ```
 

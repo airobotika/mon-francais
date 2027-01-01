@@ -7,6 +7,7 @@ const path = require('path');
 const crypto = require('crypto');
 const store = require('./store');
 const { createCache, parseMaxMb } = require('./tts-cache');
+const { createStories, parseLimit } = require('./stories');
 
 const PORT = +process.env.PORT || 3000;
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -118,6 +119,24 @@ function ttsLimited(u) {
   if (++a.n > 600) throw httpError(429, 'too_many_requests');
 }
 setInterval(() => { const now = Date.now(); for (const [k, v] of ttsUse) if (v.reset < now) ttsUse.delete(k); }, 60e3).unref();
+
+/* ---------- stories (optional) ----------
+   Claude writes a short French story from the user's word lists (stories.js, README "Történetek").
+   The admin turns it on per user (`make stories NAME=… ON=1`). The API key stays on the server. */
+const { limit: STORY_DAILY_LIMIT, warning: storyLimitWarning } = parseLimit(process.env.STORY_DAILY_LIMIT);
+if (storyLimitWarning) console.warn('Stories: ' + storyLimitWarning);
+const stories = createStories({
+  userDir: store.userDir, apiKey: process.env.ANTHROPIC_API_KEY || '', apiUrl: process.env.ANTHROPIC_BASE_URL || '',
+  model: process.env.STORY_MODEL || '', dailyLimit: STORY_DAILY_LIMIT,
+});
+const storiesOn = acc => !!(acc && acc.stories && acc.stories.enabled);
+// The logged-in user, if stories are turned on for them; otherwise answers 401 or 403 and returns null.
+async function storyUser(req, res) {
+  const u = await currentUser(req);
+  if (!u) { json(res, 401, { error: 'unauthenticated' }); return null; }
+  if (!storiesOn(await store.getUser(u))) { json(res, 403, { error: 'stories_not_enabled' }); return null; }
+  return u;
+}
 
 let registering = Promise.resolve(); // serialize registrations so an invite can't be used twice
 
@@ -255,6 +274,29 @@ const api = {
     json(res, 200, { ok: true });
   },
 
+  // Stories: the list with today's limit; start one (202: it is written in the background); read one; delete one.
+  async 'GET /api/stories'(req, res) {
+    const u = await storyUser(req, res);
+    if (u) json(res, 200, await stories.overview(u));
+  },
+
+  async 'POST /api/stories'(req, res) {
+    const u = await storyUser(req, res);
+    if (u) json(res, 202, await stories.create(u, await readBody(req)));
+  },
+
+  async 'GET /api/stories/item'(req, res, url) {
+    const u = await storyUser(req, res);
+    if (u) json(res, 200, await stories.get(u, url.searchParams.get('id')));
+  },
+
+  async 'POST /api/stories/delete'(req, res) {
+    const u = await storyUser(req, res);
+    if (!u) return;
+    await stories.remove(u, (await readBody(req)).id);
+    json(res, 200, { ok: true });
+  },
+
   async 'PUT /api/state'(req, res) {
     const u = await currentUser(req);
     if (!u) return json(res, 401, { error: 'unauthenticated' });
@@ -306,7 +348,8 @@ const server = http.createServer(async (req, res) => {
     if (pathname === '/' || pathname === '/index.html') {
       const u = await currentUser(req);
       if (!u) return redirect(res, '/login');
-      return page(res, 'index.html', `<meta name="mf-user" content="${escAttr(u)}">`);
+      // mf-stories: the page shows the Történetek tile only to users who have stories turned on
+      return page(res, 'index.html', `<meta name="mf-user" content="${escAttr(u)}">${storiesOn(await store.getUser(u)) ? '\n<meta name="mf-stories" content="1">' : ''}`);
     }
     if (pathname === '/login' || pathname === '/register') {
       if (await currentUser(req)) return redirect(res, '/');
@@ -322,4 +365,5 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(PORT, () => console.log(`Mon Français v${VERSION} on :${PORT}, data in ${store.DATA_DIR}`));
 ttsCache.stats().then(s => console.log(`TTS cache: ${s.files} clips, ${(s.bytes / 1048576).toFixed(1)} MB, cap ${s.maxBytes ? s.maxBytes / 1048576 + ' MB' : 'none'}`), e => console.error('TTS cache:', e.message));
+console.log(stories.available ? `Stories: ${stories.model}, ${stories.dailyLimit} per user per day` : 'Stories: off (ANTHROPIC_API_KEY is not set)');
 for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => server.close(() => store.pendingWrites().then(() => process.exit(0))));

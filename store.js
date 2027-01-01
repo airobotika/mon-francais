@@ -3,11 +3,12 @@
 // One file per record, so the CLI and the running server never clobber each other.
 //
 // DATA_DIR/
-//   accounts/<username>.json        { username, hash, createdAt, invite, tts? }  (tts: { enabled, token } – server TTS access, never sent to the browser)
+//   accounts/<username>.json        { username, hash, createdAt, invite, tts?, stories? }  (tts: { enabled, token } – server TTS access, never sent to the browser; stories: { enabled } – may ask for LLM-written stories)
 //   invites/<CODE>.json             { code, note, createdAt, expiresAt, usedBy, usedAt, createdBy }  (createdBy: null = admin CLI)
 //   sessions/<sha256(token)>.json   { username, createdAt, expiresAt }
 //   users/<username>/state.json     { json, updatedAt, savedAt }
 //   users/<username>/backups/state-YYYY-MM-DD.json   (one per day, kept forever)
+//   users/<username>/stories/<id>.json, story-quota.json   (stories.js)
 const fs = require('fs');
 const fsp = fs.promises;
 const path = require('path');
@@ -104,6 +105,14 @@ async function setTts(username, patch) {
   const t = { ...(rec.tts || {}), ...patch };
   for (const k of Object.keys(t)) if (t[k] === '' || t[k] == null || t[k] === false) delete t[k];
   if (Object.keys(t).length) rec.tts = t; else delete rec.tts;
+  await writeJson(accountFile(rec.username), rec);
+  return rec;
+}
+// Stories written by the LLM (stories.js): on or off for this user.
+async function setStories(username, enabled) {
+  const rec = await getUser(username);
+  if (!rec) throw new Error('no such user');
+  if (enabled) rec.stories = { enabled: true }; else delete rec.stories;
   await writeJson(accountFile(rec.username), rec);
   return rec;
 }
@@ -214,7 +223,7 @@ const pendingWrites = () => Promise.allSettled([...queues.values()]);
 
 module.exports = {
   DATA_DIR, DIRS, MIN_PASSWORD, normUser, validUsername, verifyPassword, randomPassword,
-  getUser, createUser, setPassword, deleteUser, listUsers, setTts,
+  getUser, createUser, setPassword, deleteUser, listUsers, setTts, setStories,
   normInvite, createInvite, getInvite, inviteUsable, markInviteUsed, revokeInvite, listInvites,
   USER_INVITE_LIMIT, countsTowardLimit, listUserInvites, createUserInvite, revokeUserInvite,
   createSession, getSession, deleteSession, deleteUserSessions,

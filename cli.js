@@ -47,9 +47,9 @@ const cmds = {
       let words = '-';
       try { if (st) words = JSON.parse(st.json).lists.reduce((n, l) => n + l.words.length, 0); } catch {}
       const tts = u.tts && u.tts.token ? 'own token' : u.tts && u.tts.enabled ? 'shared' : '-';
-      rows.push({ username: u.username, created: fmt(u.createdAt), 'last save': fmt(st && st.savedAt), words, tts, invite: u.invite || '-' });
+      rows.push({ username: u.username, created: fmt(u.createdAt), 'last save': fmt(st && st.savedAt), words, tts, stories: u.stories && u.stories.enabled ? 'on' : '-', invite: u.invite || '-' });
     }
-    table(rows, ['username', 'created', 'last save', 'words', 'tts', 'invite']);
+    table(rows, ['username', 'created', 'last save', 'words', 'tts', 'stories', 'invite']);
   },
 
   async 'create-user'(username, password) {
@@ -83,6 +83,16 @@ const cmds = {
     need(rec, `No user "${username}".`);
     const t = rec.tts || {};
     console.log(`${rec.username}: server TTS ${t.token ? 'with their own token' : t.enabled ? `with the shared token${process.env.TTS_TOKEN ? '' : ' (TTS_TOKEN is not set in this environment!)'}` : 'off'}`);
+  },
+
+  // Stories written by the LLM: on / off per user. Writing them also needs ANTHROPIC_API_KEY on the server.
+  async stories(username, action = 'show') {
+    const usage = 'usage: stories <user> [on|off]';
+    need(username, usage);
+    need(['show', 'on', 'off'].includes(action), usage);
+    const rec = action === 'show' ? await store.getUser(username) : await store.setStories(username, action === 'on');
+    need(rec, `No user "${username}".`);
+    console.log(`${rec.username}: stories ${rec.stories && rec.stories.enabled ? `on${process.env.ANTHROPIC_API_KEY ? '' : ' (ANTHROPIC_API_KEY is not set in this environment!)'}` : 'off'}`);
   },
 
   async logout(username) {
@@ -122,6 +132,7 @@ const cmds = {
   passwd <user> [password]       reset password (random if omitted)
   logout <user>                  log a user out everywhere
   tts <user> [on|off|token <t>|clear]  server TTS: on/off = shared TTS_TOKEN, token = their own
+  stories <user> [on|off]        stories written by the LLM for this user
   delete-user <user> [--purge]   delete account (--purge also deletes their data)
   import-legacy <user> [--force] move single-user data (data/state.json) to a user`);
   },
